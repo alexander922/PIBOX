@@ -57,21 +57,21 @@ body::after{content:"";position:fixed;right:0;bottom:0;width:35vmin;height:35vmi
 </style>
 {% macro tk() %}<input type="hidden" name="csrf" value="{{csrf}}">{% endmacro %}
 {% if setup or not logged %}
-<div id="load"><i></i>Loading...</div><div class="login d"><h1>PI<br>BOX</h1><details {{ "open" if msg or setup }}><summary>START NOW</summary>{% if msg %}<p role="alert">{{msg}}</p>{% endif %}
+<div id="load"><i></i>Un attimo...</div><div class="login d"><h1>PI<br>BOX</h1><details {{ "open" if msg or setup }}><summary>INIZIA</summary>{% if msg %}<p role="alert">{{msg}}</p>{% endif %}
 {% if setup %}<form method="post" action="/setup">{{tk()}}<p>Benvenuto: crea la password.</p>
 {% if code %}<p>Codice: <strong>{{code}}</strong></p>{% endif %}
 <input name="code" placeholder="Codice di configurazione" required>
 <input type="password" name="password" minlength="12" placeholder="Nuova password (min 12)" required>{{cap|safe}}<input name="captcha" inputmode="numeric" autocomplete="off" placeholder="Scrivi i 5 numeri" required><label><input type="checkbox" name="tos" required> Accetto i <a href="/tos" style="color:var(--a)">termini</a></label><button>Sì, continua</button></form>
-{% else %}<form method="post" action="/login">{{tk()}}<input type="password" name="password" placeholder="Password" required>{{cap|safe}}<input name="captcha" inputmode="numeric" autocomplete="off" placeholder="Scrivi i 5 numeri" required><button>Entra</button></form>{% endif %}</details></div>
+{% else %}<form method="post" action="/login">{{tk()}}<input type="password" name="password" placeholder="Password" required>{{cap|safe}}<input name="captcha" inputmode="numeric" autocomplete="off" placeholder="Scrivi i 5 numeri" required><button>Accedi</button></form>{% endif %}</details></div>
 {% else %}
 <nav><b class="big">PiBox</b>
-<button data-t="home">🏠 Panoramica</button><button data-t="dev">📱 Dispositivi</button><button data-t="wifi">📶 Wi-Fi</button><button data-t="net">🌐 Connessione</button><button data-t="apps">🧩 App</button><button data-t="set">⚙️ Impostazioni</button><button onclick="location='/store'">🛒 App store</button></nav>
+<button data-t="home">🏠 Home</button><button data-t="dev">📱 Dispositivi</button><button data-t="wifi">📶 Wi-Fi</button><button data-t="net">🌐 Connessione</button><button data-t="apps">🧩 App</button><button data-t="set">⚙️ Impostazioni</button><button onclick="location='/store'">🛒 App store</button></nav>
 <main>{% if msg %}<p class="d" role="alert">{{msg}}</p>{% endif %}
-<section id="home"><h1>Panoramica</h1><div class="grid">
+<section id="home"><h1>Come va il tuo PiBox</h1><div class="grid">
 {% for n, ok in svc.items() %}<div class="d">{{n}}<div class="big {{ 'on' if ok else 'off' }}">{{ '● Attivo' if ok else '● Spento' }}</div></div>{% endfor %}</div>
-<form method="post" action="/action">{{tk()}}<button name="do" value="test">Prova internet</button></form></section>
+<form method="post" action="/action">{{tk()}}<button name="do" value="test">Controlla internet</button></form></section>
 <section id="dev"><h1>Dispositivi</h1>
-<form method="post" action="/action">{{tk()}}<button name="do" value="scan">Cerca dispositivi</button></form>
+<form method="post" action="/action">{{tk()}}<button name="do" value="scan">Cerca telefoni e computer</button></form>
 <div class="grid">{% for mac in macs %}{% set d = data.devices.get(mac, {}) %}
 <form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="mac" value="{{mac}}">
 <small>{{ ips.get(mac, "non visibile") }} · {{mac}}</small>
@@ -79,11 +79,11 @@ body::after{content:"";position:fixed;right:0;bottom:0;width:35vmin;height:35vmi
 {% if mac not in ips or ips[mac].startswith("10.42.") %}
 <label><input type="checkbox" name="blocked" {{ "checked" if d.blocked }}> Blocca internet</label>
 <label><input type="checkbox" name="noyt" {{ "checked" if d.noyt }}> Blocca YouTube</label>
-{% else %}<p><small>Sulla rete del router: non si può bloccare.</small></p>{% endif %}
+{% else %}<p><small>Per bloccarlo, collegalo al Wi-Fi di PiBox.</small></p>{% endif %}
 <button name="do" value="device">Salva</button></form>
 {% else %}<p>Nessun dispositivo.</p>{% endfor %}</div></section>
 <section id="wifi"><h1>Wi-Fi del Pi</h1><div class="d"><p>Nome rete: <b>{{ssid or "non creata"}}</b></p>
-<p>Ripara passa a 2,4 GHz, canale 1, con impostazioni più compatibili. I dispositivi si scollegano per qualche secondo.</p>
+<p>Non riesci a collegarti? Premi il pulsante. Il Wi-Fi si spegne per qualche secondo.</p>
 <form method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="app"><button name="app" value="wifi-repair">Ripara Wi-Fi</button></form></div></section>
 <section id="net"><h1>Connessione</h1><form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="uplink">
 <p>In uso: <b>{{speed.attiva or "non ancora misurata"}}</b>{% for k, v in speed.get("mbit", {}).items() %} · {{k}}: {{v}} Mbit/s{% endfor %}</p>
@@ -94,15 +94,15 @@ body::after{content:"";position:fixed;right:0;bottom:0;width:35vmin;height:35vmi
 {% for k, t in cards if k.startswith("wlan") %}<label><input type="radio" name="ap" value="{{k}}" {{ "checked" if data.get("ap", ap) == k }}> {{t}}</label>{% endfor %}
 <button>Applica</button></form></section>
 <section id="apps"><h1>App ufficiali</h1><form class="grid" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="app">
-<div class="d">Protezione SSH<br><button name="app" value="fail2ban">Installa fail2ban</button></div>
+<div class="d">Blocca chi prova a indovinare la password<br><button name="app" value="fail2ban">Installa la protezione</button></div>
 <div class="d">Aggiornamenti automatici<br><button name="app" value="unattended-upgrades">Installa</button></div>
-<div class="d">Docker<br><button name="app" value="docker">Installa Docker</button></div>
-<div class="d">Statistiche traffico<br><button name="app" value="vnstat">Installa vnstat</button></div></form></section>
+<div class="d">App avanzate (Docker)<br><button name="app" value="docker">Installa Docker</button></div>
+<div class="d">Quanta internet usi<br><button name="app" value="vnstat">Installa il contatore</button></div></form></section>
 <section id="set"><h1>Impostazioni</h1><form class="d" method="post" action="/action">{{tk()}}
 <input type="password" name="old" placeholder="Password attuale"><input type="password" name="new" minlength="12" placeholder="Nuova password">
 <button name="do" value="password">Cambia password</button>
 <label>Colore <input type="color" name="accent" value="{{accent}}"></label><button name="do" value="accent">Salva colore</button>
-<button name="do" value="backup">Scarica backup</button> <button name="do" value="logout">Esci</button></form></section></main>
+<button name="do" value="backup">Salva una copia delle impostazioni</button> <button name="do" value="logout">Esci</button></form></section></main>
 <script>
 const show = t => { sessionStorage.tab = t;
   document.querySelectorAll("section").forEach(s => s.classList.toggle("sel", s.id === t));
@@ -174,7 +174,7 @@ def page(msg=""):
     local = not request.headers.get("X-Real-IP")  # solo schermo HDMI / tunnel SSH
     return render_template_string(PAGE, cap=captcha(), speed=speeds(), cards=cards(), ap=output("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap"), setup=not d["password_hash"],
         svc={n: output("systemctl", "is-active", u) == "active" for n, u in
-             (("Sito", "nginx"), ("Firewall", "pibox-net"), ("VPN", "openvpn-server@pibox"), ("Docker", "docker"))},
+             (("Sito", "nginx"), ("Protezione", "pibox-net"), ("VPN", "openvpn-server@pibox"), ("App avanzate (Docker)", "docker"))},
         ssid=output("nmcli", "-g", "802-11-wireless.ssid", "connection", "show", "pibox-ap"),
         code=d.get("setup_code") if local else None, msg=msg, data=d, ips=ips, csrf=session["csrf"], version=os.stat(DATA).st_mtime_ns,
         logged=session.get("v") == d["password_hash"][-16:],
@@ -210,7 +210,7 @@ def setup():
         if n >= 5 and time.time() - t < 300:
             return page("Troppi tentativi: riprova tra 5 minuti.")
         if not human():
-            return page("Numeri di verifica errati.")
+            return page("I numeri non corrispondono. Riprova con quelli nuovi.")
         if "tos" not in f or not secrets.compare_digest(f.get("code", "").encode(), d.get("setup_code", "").encode()) or len(f.get("password", "")) < 12:
             fails["setup"] = (n + 1, time.time())
             return page("Codice errato o password troppo corta.")
@@ -228,7 +228,7 @@ def login():
     if n >= 5 and time.time() - t < 300:
         return page("Troppi tentativi: riprova tra 5 minuti.")
     if not human():
-        return page("Numeri di verifica errati.")
+        return page("I numeri non corrispondono. Riprova con quelli nuovi.")
     h = load()["password_hash"]
     if not check_password_hash(h, request.form.get("password", "")):
         fails[ip] = (n + 1, time.time())
@@ -251,7 +251,7 @@ def action():
             session.clear()
         elif do == "app" and f.get("app") in ("fail2ban", "unattended-upgrades", "vnstat", "wifi-repair", "docker"):
             code = subprocess.run(["sudo", "/usr/local/sbin/pibox-app", f["app"]]).returncode
-            return page("Operazione non riuscita." if code else "Operazione avviata.")
+            return page("Qualcosa non ha funzionato. Riprova tra poco." if code else "Ci sto lavorando: può volerci qualche minuto.")
         elif do == "uplink" and f.get("uplink") in ["auto"] + [k for k, _ in cards()]:
             d["uplink"] = f["uplink"]
             ap = f.get("ap", "")
@@ -267,7 +267,7 @@ def action():
             return page("Sto applicando la scelta. Ricarica tra un minuto.")
         elif do == "test":
             code = subprocess.run(["ping", "-c3", "-W2", "1.1.1.1"], capture_output=True).returncode
-            return page("Il Pi non raggiunge internet." if code else "Il Pi raggiunge internet.")
+            return page("PiBox non riesce a collegarsi a internet." if code else "Internet funziona.")
         elif do == "scan":
             scan()
         elif do == "device" and re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", f.get("mac", "")):
@@ -275,7 +275,7 @@ def action():
                 "blocked": "blocked" in f, "noyt": "noyt" in f}
             save(d)
             if subprocess.run(["sudo", "/usr/local/sbin/pibox-ctl"]).returncode:
-                return page("Salvato, ma il firewall non si è aggiornato: controlla pibox-net.")
+                return page("Ho salvato, ma il blocco non è partito. Riavvia PiBox e riprova.")
             return page("Dispositivo salvato.")
         elif do == "password":
             if not check_password_hash(d["password_hash"], f.get("old", "")) or len(f.get("new", "")) < 12:

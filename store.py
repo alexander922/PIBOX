@@ -28,10 +28,10 @@ a{{color:#7ed6fc}}.c,form.p{{border:1px solid #7ed6fc66;border-radius:1rem;paddi
 button{{background:#7ed6fc;border:0;border-radius:.5rem;padding:.5rem 1rem;font:inherit;margin:.3rem 0}}input{{display:block;margin:.4rem 0}}</style>
 <a href="/">← Dashboard</a><h1>App store</h1><p role="alert">{escape(msg)}</p>{rows or "<p>Nessuna app.</p>"}
 <form class="p" method="post" action="/store/publish" enctype="multipart/form-data">{csrf}<h2>Pubblica un'app</h2>
-<p>Un file .html fino a 200 KB, senza accesso a rete o dashboard. Una al giorno.</p>
+<p>Scegli un file di pagina web (.html) piccolo, massimo 200 KB. L'app resta isolata. Puoi pubblicarne una al giorno.</p>
 <input name="name" maxlength="30" placeholder="Nome" required><input type="file" name="file" accept=".html" required><button>Pubblica</button></form>
 <form class="p" method="post" action="/store/site" enctype="multipart/form-data">{csrf}<h2>Il tuo sito</h2>
-<p>Carica index.html, CSS, JavaScript o immagini.</p><input type="file" name="file" required><button>Carica nel sito</button></form>"""
+<p>Scegli le pagine e le immagini del tuo sito. La pagina principale si chiama index.html.</p><input type="file" name="file" required><button>Carica nel sito</button></form>"""
 
     @app.post("/store/publish")
     def publish():

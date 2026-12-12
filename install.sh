@@ -24,7 +24,7 @@ set -E
 trap 'echo; echo "Errore. Ultime righe di $LOG:"; tail -n 20 "$LOG"' ERR
 CFG=${1:+$(cd "$OLDPWD" && readlink -f "$1")}
 echo "Modello: $(tr -d '\0' </proc/device-tree/model)"
-read -rp "Usi PiBox solo su reti e dispositivi che hai il permesso di gestire. Accetti? (si/no) " ok
+read -rp "Userai PiBox solo su reti e apparecchi tuoi o con il permesso del proprietario. Accetti? (si/no) " ok
 [[ $ok == si ]] || exit 1
 
 install -d /etc/pibox
@@ -34,7 +34,8 @@ install -d -o pibox-web -g pibox-web -m 750 /var/lib/pibox
 if [[ -z $CFG ]]; then
   MODS="web dashboard hdmi "
   for m in vpn rete docker; do
-    read -rp "Installo '$m'? (s/n) " a; if [[ $a == s ]]; then MODS+="$m "; fi
+    case $m in vpn) q="Vuoi collegarti a casa in sicurezza quando sei fuori (VPN)?";; rete) q="Vuoi creare un Wi-Fi con blocco pubblicità e siti pericolosi?";; docker) q="Vuoi le app avanzate (Docker)?";; esac
+    read -rp "$q (s/n) " a; if [[ $a == s ]]; then MODS+="$m "; fi
   done
   CFG=$(mktemp)
   python3 -c 'import json,sys;json.dump({"modules":sys.argv[1].split()},open(sys.argv[2],"w"))' "$MODS" "$CFG"
@@ -59,7 +60,7 @@ PY
 chown pibox-web:pibox-web /var/lib/pibox/data.json; chmod 600 /var/lib/pibox/data.json
 has(){ python3 -c 'import json,sys;sys.exit(sys.argv[1] not in json.load(open("/var/lib/pibox/data.json"))["modules"])' "$1"; }
 
-step 5 "Pacchetti di base"
+step 5 "Preparo il necessario"
 apt-get update
 apt-get install -y nftables nginx openssl sudo
 
@@ -97,7 +98,7 @@ WantedBy=multi-user.target
 EOF
 systemctl daemon-reload; systemctl enable pibox-net; systemctl restart pibox-net
 
-step 25 "Rete"
+step 25 "Sistemo il Wi-Fi"
 # Internet può arrivare da cavo o Wi-Fi; l'access point usa un'altra scheda Wi-Fi
 UP=$(ip route show default | awk '{print $5; exit}')
 AP=""
@@ -185,7 +186,7 @@ EOF
   echo "Profilo: client1.ovpn nella tua cartella home. Apri la porta UDP 1194 sul router."
 fi
 
-step 55 "Sito"
+step 55 "Preparo il tuo sito"
 rm -f /etc/nginx/sites-enabled/default /etc/nginx/sites-enabled/pibox-*
 if has web; then
   install -d /var/www/pibox
@@ -204,7 +205,7 @@ EOF
   ln -s ../sites-available/pibox-web /etc/nginx/sites-enabled/
 fi
 
-step 65 "Dashboard"
+step 65 "Preparo il pannello di controllo"
 if has web; then chown -R pibox-web /var/www/pibox; fi
 if has dashboard; then
   apt-get install -y python3-flask gunicorn
@@ -260,7 +261,7 @@ if has docker; then
   systemctl enable --now docker
   echo "Docker pronto: usa 'sudo docker'."
 fi
-step 85 "Avvio dei servizi"
+step 85 "Accendo tutto"
 nginx -t
 systemctl restart nginx
 
@@ -301,7 +302,7 @@ if [[ -f $C ]] && ! grep -q vt.global_cursor_default "$C"; then
   cp "$C" "$C.pibox-bak"
   sed -i '1s/$/ quiet loglevel=3 logo.nologo vt.global_cursor_default=0/' "$C"
 fi
-step 100 "Fatto"
+step 100 "Tutto pronto"
 systemd-run --quiet --collect --on-active=120 /usr/bin/systemctl stop pibox-progress >>"$LOG" 2>&1 || true
 IP=$(hostname -I | awk '{print $1}')
 echo "   Completa la configurazione: https://$IP"
