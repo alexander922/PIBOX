@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Sceglie da quale scheda passa internet (gira come root)."""
+import json, subprocess
+
+def out(*c):
+    return subprocess.run(c, capture_output=True, text=True).stdout.strip()
+
+data = json.load(open("/var/lib/pibox/data.json"))
+mode = data.get("uplink", "auto")
+ap = out("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap")
+# sposta il Wi-Fi del Pi sulla scheda scelta, se non sta portando internet
+want = data.get("ap", "")
+route = out("ip", "route", "show", "default").split()
+busy = route[route.index("dev") + 1] if "dev" in route else ""
+def nm(*a):
+    return subprocess.run(["nmcli", "--wait", "30", "connection", *a]).returncode == 0
+
+# inversione: la scheda del router diventa hotspot e viceversa, con la password già salvata
+if ap and want == busy and mode == ap and busy.startswith("wlan"):
+    prof = out("nmcli", "-g", "GENERAL.CONNECTION", "device", "show", busy)
+    nm("down", "pibox-ap")
+    nm("modify", prof, "connection.interface-name", ap, "802-11-wireless.mac-address", "")
+    if nm("up", prof, "ifname", ap):
+        nm("modify", "pibox-ap", "connection.interface-name", busy)
+        ap, busy = busy, ap
+    else:  # non si collega: torna come prima
+        nm("modify", prof, "connection.interface-name", busy)
+        nm("up", prof)
+    nm("up", "pibox-ap")
+if ap and want.startswith("wlan") and want[4:].isdigit() and want not in (ap, busy):
+    subprocess.run(["nmcli", "connection", "modify", "pibox-ap", "connection.interface-name", want,
+                    "802-11-wireless.band", "bg", "802-11-wireless.channel", "1"], check=True)
+    subprocess.run(["nmcli", "connection", "up", "pibox-ap"])
+    for d in ("-i", "-o"):
+        subprocess.run(["iptables", "-I", "DOCKER-USER", d, want, "-j", "ACCEPT"], capture_output=True)
+    ap = want
+up = [l.split(":")[0] for l in out("nmcli", "-t", "-f", "DEVICE,STATE", "device").splitlines()
+      if l.endswith(":connected") and l.startswith(("eth", "wlan")) and l.split(":")[0] != ap]
+current = out("ip", "route", "show", "default").split()
+current = current[current.index("dev") + 1] if "dev" in current else ""
+speed, best = {}, mode
+if mode == "auto":
+    best = current
+    if len(up) > 1:
+        for d in up:  # download di prova da 1 MB, in Mbit/s
+            v = out("curl", "--interface", d, "-s", "-m", "15", "-o", "/dev/null", "-w", "%{speed_download}",
+                    "https://speed.cloudflare.com/__down?bytes=1000000")
+            speed[d] = round(float(v or 0) * 8 / 1e6, 1)
+        top = max(speed, key=speed.get)
+        if speed[top] > speed.get(current, 0) * 1.2:  # cambia solo se nettamente migliore
+            best = top
+if best in up:
+    for d in up:
+        subprocess.run(["nmcli", "device", "modify", d, "ipv4.route-metric", "50" if d == best else "700"])
+json.dump({"attiva": best if best in up else current, "mbit": speed}, open("/var/lib/pibox/speed.json", "w"))

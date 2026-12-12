@@ -98,7 +98,7 @@ done
 if has rete && [[ -z $AP ]]; then
   echo "Internet arriva dall'unica scheda Wi-Fi: per la rete filtrata serve il cavo o un adattatore Wi-Fi USB. Salto il modulo 'rete'."
 elif has rete; then
-  if [[ $AP == wlan0 ]]; then BAND=a CH=36; else BAND=bg CH=6; fi
+  if [[ $AP == wlan0 ]]; then BAND=a CH=36; else BAND=bg CH=1; fi
   read -rp "Nome della nuova rete Wi-Fi: " SSID
   read -rsp "Password Wi-Fi (min 12): " WP; echo
   [[ ${#WP} -ge 12 ]] || { echo "Troppo corta"; exit 1; }
@@ -114,7 +114,7 @@ elif has rete; then
   nmcli con delete pibox-ap 2>/dev/null || true
   nmcli con add type wifi ifname "$AP" con-name pibox-ap ssid "$SSID" autoconnect yes \
     802-11-wireless.mode ap 802-11-wireless.band $BAND 802-11-wireless.channel $CH \
-    wifi-sec.key-mgmt wpa-psk wifi-sec.proto rsn wifi-sec.psk "$WP" \
+    wifi-sec.key-mgmt wpa-psk wifi-sec.proto rsn wifi-sec.pmf disable wifi-sec.pairwise ccmp wifi-sec.group ccmp wifi-sec.psk "$WP" \
     ipv4.method shared ipv4.addresses 10.42.0.1/24 ipv6.method disabled
   nmcli con up pibox-ap
 fi
@@ -199,11 +199,16 @@ if has dashboard; then
   apt-get install -y python3-flask gunicorn
   install -d /opt/pibox; install -m 644 app.py /opt/pibox/
   install -m 755 pibox-app /usr/local/sbin/pibox-app
+  apt-get install -y curl network-manager
+  install -m 755 pibox-uplink /usr/local/sbin/pibox-uplink
+  printf '[Service]\nType=oneshot\nExecStart=/usr/local/sbin/pibox-uplink\n' >/etc/systemd/system/pibox-uplink.service
+  printf '[Timer]\nOnBootSec=2min\nOnUnitActiveSec=30min\n[Install]\nWantedBy=timers.target\n' >/etc/systemd/system/pibox-uplink.timer
+  systemctl daemon-reload; systemctl enable pibox-uplink.timer; systemctl restart pibox-uplink.timer
   openssl rand -hex 32 >/etc/pibox/secret; chgrp pibox-web /etc/pibox/secret; chmod 640 /etc/pibox/secret
   [[ -f /etc/pibox/tls.key ]] || openssl req -x509 -newkey rsa:3072 -nodes -days 825 -subj /CN=pibox \
     -keyout /etc/pibox/tls.key -out /etc/pibox/tls.crt 2>>"$LOG"
   echo 'pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-ctl ""' >/etc/sudoers.d/pibox
-  for a in fail2ban unattended-upgrades vnstat; do
+  for a in fail2ban unattended-upgrades vnstat wifi-repair uplink; do
     echo "pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-app $a" >>/etc/sudoers.d/pibox
   done
   chmod 440 /etc/sudoers.d/pibox
@@ -228,7 +233,7 @@ EOF
   ln -s ../sites-available/pibox-dash /etc/nginx/sites-enabled/
   # Scrivendo solo l'IP si arriva alla dashboard in https; il sito passa su 8080
   if has web; then sed -i 's/listen 80 default_server;/listen 8080;/' /etc/nginx/sites-available/pibox-web; fi
-  printf 'server {\n  listen 80 default_server;\n  return 301 https://$host$request_uri;\n}\n' >/etc/nginx/sites-available/pibox-redirect
+  printf 'server {\n  listen 82;\n  return 301 https://$host/tos;\n}\nserver {\n  listen 80 default_server;\n  return 301 https://$host$request_uri;\n}\n' >/etc/nginx/sites-available/pibox-redirect
   ln -s ../sites-available/pibox-redirect /etc/nginx/sites-enabled/
   systemctl daemon-reload; systemctl enable pibox-web; systemctl restart pibox-web
   echo "Dashboard: https://$(hostname -I | awk '{print $1}'):8443"

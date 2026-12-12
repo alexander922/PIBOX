@@ -1,6 +1,14 @@
 #!/bin/sh
 # Installa solo le app ufficiali in elenco (gira come root)
 case "$1" in
+  uplink) exec systemctl start --no-block pibox-uplink.service ;;
+  wifi-repair)
+    nmcli connection modify pibox-ap 802-11-wireless.band bg 802-11-wireless.channel 1 802-11-wireless.powersave 2 wifi-sec.pmf disable wifi-sec.pairwise ccmp wifi-sec.group ccmp || exit 1
+    AP=$(nmcli -g connection.interface-name connection show pibox-ap)
+    for d in -i -o; do
+      iptables -C DOCKER-USER $d "$AP" -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER $d "$AP" -j ACCEPT 2>/dev/null
+    done
+    exec nmcli connection up pibox-ap ;;
   fail2ban|unattended-upgrades|vnstat) exec systemd-run --collect apt-get install -y "$1" ;;
   *) exit 1 ;;
 esac

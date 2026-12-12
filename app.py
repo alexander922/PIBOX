@@ -33,80 +33,127 @@ def scan():
 PAGE = """<!doctype html><html lang="it"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>PiBox</title>
 <style>
-html{font-size:clamp(15px,1.25vw,32px)}
-:root{--bg:#eef3f1;--ink:#14322b;--card:#fff;--a:{{accent}}}
-@media(prefers-color-scheme:dark){:root{--bg:#10211d;--ink:#e3efea;--card:#19302a}}
-*{box-sizing:border-box}
-body{font:1rem/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink);max-width:60rem;margin:auto;padding:1.25rem}
-h1{font-size:2rem;letter-spacing:-.03em;padding:1rem 1.25rem;border-radius:1rem;background:var(--a);color:#fff}
-h2{margin-top:2rem}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:1rem}
-.d{background:var(--card);padding:1rem;border-radius:1rem;box-shadow:0 2px 10px #0002}
-input:not([type=checkbox]):not([type=color]){width:100%;padding:.6rem;margin:.25rem 0;border:1px solid #8886;border-radius:.6rem;background:transparent;color:inherit;font:inherit}
-label{display:block;margin:.4rem 0}
-button{font:inherit;font-weight:600;padding:.6rem 1rem;margin:.25rem .25rem .25rem 0;border:0;border-radius:.6rem;background:var(--a);color:#fff;cursor:pointer}
-:focus-visible{outline:3px solid var(--a);outline-offset:2px}
-</style><h1>PiBox</h1>
-{% if msg %}<p role="alert">{{msg}}</p>{% endif %}
-{% if setup %}
-<form class="d" method="post" action="/setup"><input type="hidden" name="csrf" value="{{csrf}}">
-<h2>Benvenuto: crea la password</h2>
-{% if code %}<p>Codice di configurazione: <strong>{{code}}</strong></p>{% endif %}
-<input name="code" inputmode="numeric" placeholder="Codice di configurazione" required>
-<input type="password" name="password" minlength="12" placeholder="Nuova password (min 12)" required>
-<button>Completa</button></form>
-{% elif not logged %}
-<form method="post" action="/login"><input type="hidden" name="csrf" value="{{csrf}}">
-<input type="password" name="password" aria-label="Password" placeholder="Password" required><button>Entra</button></form>
+:root{--ink:#fff;--card:#ffffff14;--a:{{accent}};color-scheme:dark}
+*{box-sizing:border-box}html{font-size:clamp(15px,1.15vw,30px)}
+body{margin:0;font:1rem/1.45 system-ui,sans-serif;background:radial-gradient(circle at 50% 45%,#2357e8,#1b1358 85%) fixed;color:var(--ink);min-height:100vh;display:flex}
+nav{width:13rem;background:var(--card);padding:1rem;display:flex;flex-direction:column;gap:.4rem}
+main{flex:1;padding:1.5rem;max-width:70rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:1rem;margin-bottom:1rem}
+.d{background:var(--card);padding:1.1rem;border-radius:1rem;box-shadow:0 4px 16px #0001}
+.big{font-size:1.5rem;font-weight:700}.on{color:#5cffc9}.off{color:#ffb3b3}
+button{font:inherit;font-weight:600;padding:.65rem 1rem;margin:.2rem 0;border:0;border-radius:.7rem;background:var(--a);color:#0b1650;cursor:pointer}
+nav button{background:none;color:inherit;text-align:left}nav button.sel{background:var(--a);color:#0b1650}
+input:not([type=checkbox]):not([type=color]){font:inherit;width:100%;padding:.65rem;margin:.25rem 0;border:1px solid #8885;border-radius:.6rem;background:none;color:inherit}
+label{display:block;margin:.4rem 0}.login{margin:auto;width:min(92vw,24rem)}
+section{display:none}section.sel{display:block}
+@media(max-width:640px){body{display:block}nav{width:auto;flex-direction:row;overflow-x:auto}main{padding:1rem}}
+h1{font-weight:800;letter-spacing:-.01em}.d{border:1px solid #7ed6fc55}
+.login{text-align:center}.login h1{font-size:4rem;line-height:1;margin:.5rem}
+summary{list-style:none;background:var(--a);color:#0b1650;font-weight:800;padding:.7rem;cursor:pointer}
+body::after{content:"";position:fixed;right:0;bottom:0;width:35vmin;height:35vmin;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='none' stroke='%2352e5ff' stroke-width='1'%3E%3Cpath d='M100 20H70L55 35H30M100 50H75L50 75H20M100 80H80L65 95'/%3E%3Ccircle cx='27' cy='35' r='3'/%3E%3Ccircle cx='17' cy='75' r='3'/%3E%3Ccircle cx='62' cy='97' r='3'/%3E%3C/svg%3E")}
+#load{position:fixed;inset:0;z-index:9;display:flex;gap:1rem;align-items:center;justify-content:center;background:#1b1358;font-size:2rem;font-weight:800;animation:via .3s 1s forwards}
+#load i{width:3rem;height:3rem;border:.5rem solid #7ed6fc44;border-top-color:#7ed6fc;border-radius:50%;animation:gira 1s linear infinite}
+@keyframes gira{to{transform:rotate(1turn)}}@keyframes via{to{opacity:0;visibility:hidden}}
+</style>
+{% macro tk() %}<input type="hidden" name="csrf" value="{{csrf}}">{% endmacro %}
+{% if setup or not logged %}
+<div id="load"><i></i>Loading...</div><div class="login d"><h1>PI<br>BOX</h1><details {{ "open" if msg or setup }}><summary>START NOW</summary>{% if msg %}<p role="alert">{{msg}}</p>{% endif %}
+{% if setup %}<form method="post" action="/setup">{{tk()}}<p>Benvenuto: crea la password.</p>
+{% if code %}<p>Codice: <strong>{{code}}</strong></p>{% endif %}
+<input name="code" placeholder="Codice di configurazione" required>
+<input type="password" name="password" minlength="12" placeholder="Nuova password (min 12)" required><label><input type="checkbox" name="tos" required> Accetto i <a href="/tos" style="color:var(--a)">termini</a></label><button>Sì, continua</button></form>
+{% else %}<form method="post" action="/login">{{tk()}}<input type="password" name="password" placeholder="Password" required><button>Entra</button></form>{% endif %}</details></div>
 {% else %}
-<p>Moduli attivi: {{ data.modules|join(", ") }}</p>
-<form method="post" action="/action"><input type="hidden" name="csrf" value="{{csrf}}">
-<button name="do" value="scan">Cerca dispositivi</button> <button name="do" value="logout">Esci</button></form>
-<h2>Dispositivi</h2>
-<p>I blocchi valgono solo per chi usa il Wi-Fi creato dal Pi.</p>
+<nav><b class="big">PiBox</b>
+<button data-t="home">🏠 Panoramica</button><button data-t="dev">📱 Dispositivi</button><button data-t="wifi">📶 Wi-Fi</button><button data-t="net">🌐 Connessione</button><button data-t="apps">🧩 App</button><button data-t="set">⚙️ Impostazioni</button></nav>
+<main>{% if msg %}<p class="d" role="alert">{{msg}}</p>{% endif %}
+<section id="home"><h1>Panoramica</h1><div class="grid">
+{% for n, ok in svc.items() %}<div class="d">{{n}}<div class="big {{ 'on' if ok else 'off' }}">{{ '● Attivo' if ok else '● Spento' }}</div></div>{% endfor %}</div>
+<form method="post" action="/action">{{tk()}}<button name="do" value="test">Prova internet</button></form></section>
+<section id="dev"><h1>Dispositivi</h1>
+<form method="post" action="/action">{{tk()}}<button name="do" value="scan">Cerca dispositivi</button></form>
 <div class="grid">{% for mac in macs %}{% set d = data.devices.get(mac, {}) %}
-<form class="d" method="post" action="/action"><input type="hidden" name="csrf" value="{{csrf}}">
-<input type="hidden" name="mac" value="{{mac}}">
-<div>{{ ips.get(mac, "non visibile") }} · {{mac}}</div>
+<form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="mac" value="{{mac}}">
+<small>{{ ips.get(mac, "non visibile") }} · {{mac}}</small>
 <input name="name" value="{{d.name}}" placeholder="Nome"><input name="model" value="{{d.model}}" placeholder="Modello">
 {% if mac not in ips or ips[mac].startswith("10.42.") %}
-<label><input type="checkbox" name="blocked" {{ "checked" if d.blocked }}>Blocca internet</label>
-<label><input type="checkbox" name="noyt" {{ "checked" if d.noyt }}>Blocca YouTube</label>
-{% else %}<p>Sulla rete del router: collegalo al Wi-Fi del Pi per bloccarlo.</p>{% endif %}
-<button name="do" value="device">Salva dispositivo</button></form>
-{% else %}<p>Nessun dispositivo. Premi "Cerca dispositivi".</p>{% endfor %}</div>
-<h2>App ufficiali</h2>
-<form class="d" method="post" action="/action"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="do" value="app">
-<button name="app" value="fail2ban">Protezione SSH (fail2ban)</button>
-<button name="app" value="unattended-upgrades">Aggiornamenti automatici</button>
-<button name="app" value="vnstat">Statistiche traffico (vnstat)</button></form>
-<h2>Impostazioni</h2>
-<form method="post" action="/action"><input type="hidden" name="csrf" value="{{csrf}}">
+<label><input type="checkbox" name="blocked" {{ "checked" if d.blocked }}> Blocca internet</label>
+<label><input type="checkbox" name="noyt" {{ "checked" if d.noyt }}> Blocca YouTube</label>
+{% else %}<p><small>Sulla rete del router: non si può bloccare.</small></p>{% endif %}
+<button name="do" value="device">Salva</button></form>
+{% else %}<p>Nessun dispositivo.</p>{% endfor %}</div></section>
+<section id="wifi"><h1>Wi-Fi del Pi</h1><div class="d"><p>Nome rete: <b>{{ssid or "non creata"}}</b></p>
+<p>Ripara passa a 2,4 GHz, canale 1, con impostazioni più compatibili. I dispositivi si scollegano per qualche secondo.</p>
+<form method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="app"><button name="app" value="wifi-repair">Ripara Wi-Fi</button></form></div></section>
+<section id="net"><h1>Connessione</h1><form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="uplink">
+<p>In uso: <b>{{speed.attiva or "non ancora misurata"}}</b>{% for k, v in speed.get("mbit", {}).items() %} · {{k}}: {{v}} Mbit/s{% endfor %}</p>
+<h2>Prende internet</h2>
+<label><input type="radio" name="uplink" value="auto" {{ "checked" if data.get("uplink","auto") == "auto" }}> Automatica: sceglie la più veloce</label>
+{% for k, t in cards %}<label><input type="radio" name="uplink" value="{{k}}" {{ "checked" if data.get("uplink") == k }}> {{t}}</label>{% endfor %}
+<h2>Distribuisce il Wi-Fi</h2>
+{% for k, t in cards if k.startswith("wlan") %}<label><input type="radio" name="ap" value="{{k}}" {{ "checked" if data.get("ap", ap) == k }}> {{t}}</label>{% endfor %}
+<button>Applica</button></form></section>
+<section id="apps"><h1>App ufficiali</h1><form class="grid" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="app">
+<div class="d">Protezione SSH<br><button name="app" value="fail2ban">Installa fail2ban</button></div>
+<div class="d">Aggiornamenti automatici<br><button name="app" value="unattended-upgrades">Installa</button></div>
+<div class="d">Statistiche traffico<br><button name="app" value="vnstat">Installa vnstat</button></div></form></section>
+<section id="set"><h1>Impostazioni</h1><form class="d" method="post" action="/action">{{tk()}}
 <input type="password" name="old" placeholder="Password attuale"><input type="password" name="new" minlength="12" placeholder="Nuova password">
-<button name="do" value="password">Cambia password</button><br>
-<label>Colore <input type="color" name="accent" value="{{accent}}"></label><button name="do" value="accent">Salva colore</button><br>
-<button name="do" value="backup">Scarica backup</button></form>
+<button name="do" value="password">Cambia password</button>
+<label>Colore <input type="color" name="accent" value="{{accent}}"></label><button name="do" value="accent">Salva colore</button>
+<button name="do" value="backup">Scarica backup</button> <button name="do" value="logout">Esci</button></form></section></main>
+<script>
+const show = t => { sessionStorage.tab = t;
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("sel", s.id === t));
+  document.querySelectorAll("[data-t]").forEach(b => b.classList.toggle("sel", b.dataset.t === t)); };
+document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => show(b.dataset.t));
+show(sessionStorage.tab || "home");
+</script>
 {% endif %}
 <script>
-// HDMI e browser restano allineati: ricarica se i dati cambiano e non stai scrivendo
 let dirty = false;
 addEventListener("input", () => dirty = true);
 setInterval(async () => {
   const v = await (await fetch("/version")).text();
   if (v !== "{{version}}" && !dirty) location.replace("/");
 }, 3000);
-</script>
-"""
+</script>"""
+
+def output(*cmd):
+    return (subprocess.run(list(cmd), capture_output=True, text=True).stdout or "").strip()
+
+def cards():
+    found = []
+    for i in sorted(os.listdir("/sys/class/net")):
+        if re.fullmatch(r"(eth|wlan)\d", i):
+            usb = "usb" in os.path.realpath(f"/sys/class/net/{i}/device")
+            kind = "Wi-Fi" if i.startswith("wlan") else "Cavo"
+            found.append((i, f"{kind} {'USB (antenna)' if usb and kind == 'Wi-Fi' else 'integrato'} ({i})"))
+    return found
+
+def speeds():
+    try:
+        with open("/var/lib/pibox/speed.json") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+@app.get("/tos")
+def tos():
+    return "<meta charset=utf-8><h1>Termini di PiBox</h1><p>Usa PiBox solo su reti e dispositivi che hai il permesso di gestire. È fornito senza garanzie.</p><a href=/>Torna</a>"
 
 def page(msg=""):
     d, ips = load(), neighbors()
     d.setdefault("devices", {})
     session.setdefault("csrf", secrets.token_hex(16))
     local = not request.headers.get("X-Real-IP")  # solo schermo HDMI / tunnel SSH
-    return render_template_string(PAGE, setup=not d["password_hash"],
+    return render_template_string(PAGE, speed=speeds(), cards=cards(), ap=output("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap"), setup=not d["password_hash"],
+        svc={n: output("systemctl", "is-active", u) == "active" for n, u in
+             (("Sito", "nginx"), ("Firewall", "pibox-net"), ("VPN", "openvpn-server@pibox"), ("Docker", "docker"))},
+        ssid=output("nmcli", "-g", "802-11-wireless.ssid", "connection", "show", "pibox-ap"),
         code=d.get("setup_code") if local else None, msg=msg, data=d, ips=ips, csrf=session["csrf"], version=os.stat(DATA).st_mtime_ns,
         logged=session.get("v") == d["password_hash"][-16:],
-        macs=sorted(set(ips) | set(d["devices"])), accent=d.get("accent", "#b3124f"))
+        macs=sorted(set(ips) | set(d["devices"])), accent=d.get("accent", "#7ed6fc"))
 
 @app.after_request
 def headers(r):
@@ -137,7 +184,7 @@ def setup():
             abort(403)
         if n >= 5 and time.time() - t < 300:
             return page("Troppi tentativi: riprova tra 5 minuti.")
-        if not secrets.compare_digest(f.get("code", "").encode(), d.get("setup_code", "").encode()) or len(f.get("password", "")) < 12:
+        if "tos" not in f or not secrets.compare_digest(f.get("code", "").encode(), d.get("setup_code", "").encode()) or len(f.get("password", "")) < 12:
             fails["setup"] = (n + 1, time.time())
             return page("Codice errato o password troppo corta.")
         d["password_hash"] = generate_password_hash(f["password"], method="pbkdf2:sha256:600000")
@@ -173,9 +220,25 @@ def action():
         do = f.get("do")
         if do == "logout":
             session.clear()
-        elif do == "app" and f.get("app") in ("fail2ban", "unattended-upgrades", "vnstat"):
-            subprocess.run(["sudo", "/usr/local/sbin/pibox-app", f["app"]], check=True)
-            return page("Installazione avviata: richiede qualche minuto.")
+        elif do == "app" and f.get("app") in ("fail2ban", "unattended-upgrades", "vnstat", "wifi-repair"):
+            code = subprocess.run(["sudo", "/usr/local/sbin/pibox-app", f["app"]]).returncode
+            return page("Operazione non riuscita." if code else "Operazione avviata.")
+        elif do == "uplink" and f.get("uplink") in ["auto"] + [k for k, _ in cards()]:
+            d["uplink"] = f["uplink"]
+            ap = f.get("ap", "")
+            if ap in [k for k, _ in cards() if k.startswith("wlan")]:
+                route = output("ip", "route", "show", "default").split()
+                now = output("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap")
+                busy = route[route.index("dev") + 1] if "dev" in route else ""
+                if ap == f["uplink"] or (ap == busy and f["uplink"] != now):
+                    return page("Scegli due schede diverse: una prende internet e l'altra lo distribuisce.")
+                d["ap"] = ap
+            save(d)
+            subprocess.run(["sudo", "/usr/local/sbin/pibox-app", "uplink"])
+            return page("Sto applicando la scelta. Ricarica tra un minuto.")
+        elif do == "test":
+            code = subprocess.run(["ping", "-c3", "-W2", "1.1.1.1"], capture_output=True).returncode
+            return page("Il Pi non raggiunge internet." if code else "Il Pi raggiunge internet.")
         elif do == "scan":
             scan()
         elif do == "device" and re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", f.get("mac", "")):
