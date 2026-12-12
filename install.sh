@@ -3,10 +3,20 @@
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Esegui con sudo"; exit 1; }
 cd "$(dirname "$(readlink -f "$0")")"
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 LOG=/var/log/pibox-install.log; : >"$LOG"; chmod 600 "$LOG"
 # Barra di avanzamento: l'output tecnico finisce nel log
-draw(){ local n=$(($1*40/100)) f; f=$(printf '%*s' "$n" ''); printf '\033[40;97m\033[2J\033[H\n\n   PiBox\n\n   [%-40s] %3d%%\n\n   %s\n\n' "${f// /#}" "$1" "$2"; }
-step(){ draw "$@"; draw "$@" 2>/dev/null >/dev/tty1 || true; }
+draw(){ local n=$(($1*40/100)) f e; printf -v f '%*s' "$n" ''; printf -v e '%*s' $((40-n)) ''
+printf '\033[48;5;19m\033[2J\033[H\n\n\033[1;97m                    P I   B O X\n\n   Loading... %d%%\n\n   \033[38;5;117m%s\033[38;5;61m%s\n\n\033[97m   %s\n\n' "$1" "${f// /█}" "${e// /░}" "$2"; }
+W=/run/pibox-progress; mkdir -p $W
+cat >$W/index.html <<'EOF'
+<!doctype html><meta charset="utf-8"><title>PiBox</title><body style="font:2rem system-ui;background:#1b1358;color:#fff;text-align:center;padding-top:20vh">
+<h1>PI BOX</h1><progress id="b" max="100" style="width:80%;height:2rem"></progress><p id="t">Loading...</p>
+<script>setInterval(async()=>{const d=await(await fetch("p.json",{cache:"no-store"})).json();b.value=d.p;t.textContent=d.p+"% "+d.t},1000)</script>
+EOF
+systemd-run --quiet --collect --unit=pibox-progress python3 -m http.server 8081 --directory $W >>"$LOG" 2>&1 || true
+echo "Avanzamento nel browser: http://$(hostname -I | awk '{print $1}'):8081"; sleep 5
+step(){ printf '{"p":%d,"t":"%s"}' "$1" "$2" >$W/p.json; draw "$@"; draw "$@" 2>/dev/null >/dev/tty1 || true; }
 for c in apt-get systemctl nmcli sysctl nginx raspi-config make-cadir; do
   eval "$c(){ command $c \"\$@\" >>\"\$LOG\" 2>&1; }"
 done
@@ -102,7 +112,7 @@ elif has rete; then
   read -rp "Nome della nuova rete Wi-Fi: " SSID
   read -rsp "Password Wi-Fi (min 12): " WP; echo
   [[ ${#WP} -ge 12 ]] || { echo "Troppo corta"; exit 1; }
-  apt-get install -y network-manager dnsmasq-base
+  apt-get install -y --no-upgrade network-manager dnsmasq-base
   raspi-config nonint do_wifi_country IT
   install -d /etc/NetworkManager/dnsmasq-shared.d
   { for d in doubleclick.net googlesyndication.com googleadservices.com adnxs.com taboola.com outbrain.com; do
@@ -195,11 +205,12 @@ EOF
 fi
 
 step 65 "Dashboard"
+if has web; then chown -R pibox-web /var/www/pibox; fi
 if has dashboard; then
   apt-get install -y python3-flask gunicorn
-  install -d /opt/pibox; install -m 644 app.py /opt/pibox/
+  install -d /opt/pibox; install -m 644 app.py store.py /opt/pibox/
   install -m 755 pibox-app /usr/local/sbin/pibox-app
-  apt-get install -y curl network-manager
+  apt-get install -y --no-upgrade curl network-manager
   install -m 755 pibox-uplink /usr/local/sbin/pibox-uplink
   printf '[Service]\nType=oneshot\nExecStart=/usr/local/sbin/pibox-uplink\n' >/etc/systemd/system/pibox-uplink.service
   printf '[Timer]\nOnBootSec=2min\nOnUnitActiveSec=30min\n[Install]\nWantedBy=timers.target\n' >/etc/systemd/system/pibox-uplink.timer
@@ -208,7 +219,7 @@ if has dashboard; then
   [[ -f /etc/pibox/tls.key ]] || openssl req -x509 -newkey rsa:3072 -nodes -days 825 -subj /CN=pibox \
     -keyout /etc/pibox/tls.key -out /etc/pibox/tls.crt 2>>"$LOG"
   echo 'pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-ctl ""' >/etc/sudoers.d/pibox
-  for a in fail2ban unattended-upgrades vnstat wifi-repair uplink; do
+  for a in fail2ban unattended-upgrades vnstat wifi-repair uplink docker; do
     echo "pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-app $a" >>/etc/sudoers.d/pibox
   done
   chmod 440 /etc/sudoers.d/pibox
@@ -225,6 +236,7 @@ EOF
 server {
   listen 8443 ssl;
   listen 443 ssl;
+  client_max_body_size 2m;
   ssl_certificate /etc/pibox/tls.crt;
   ssl_certificate_key /etc/pibox/tls.key;
   location / { proxy_pass http://127.0.0.1:5000; proxy_set_header Host $http_host; proxy_set_header X-Real-IP $remote_addr; }
@@ -290,6 +302,7 @@ if [[ -f $C ]] && ! grep -q vt.global_cursor_default "$C"; then
   sed -i '1s/$/ quiet loglevel=3 logo.nologo vt.global_cursor_default=0/' "$C"
 fi
 step 100 "Fatto"
+systemd-run --quiet --collect --on-active=120 /usr/bin/systemctl stop pibox-progress >>"$LOG" 2>&1 || true
 IP=$(hostname -I | awk '{print $1}')
 echo "   Completa la configurazione: https://$IP"
 python3 -c 'import json;d=json.load(open("/var/lib/pibox/data.json"));c=d.get("setup_code");c and print("   Codice di configurazione:",c)'

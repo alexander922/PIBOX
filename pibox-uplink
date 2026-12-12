@@ -49,7 +49,7 @@ if mode == "auto":
         top = max(speed, key=speed.get)
         if speed[top] > speed.get(current, 0) * 1.2:  # cambia solo se nettamente migliore
             best = top
-if best in up:
+if best in up and len(up) > 1:
     for d in up:
         subprocess.run(["nmcli", "device", "modify", d, "ipv4.route-metric", "50" if d == best else "700"])
 json.dump({"attiva": best if best in up else current, "mbit": speed}, open("/var/lib/pibox/speed.json", "w"))

@@ -43,8 +43,8 @@ main{flex:1;padding:1.5rem;max-width:70rem}
 .big{font-size:1.5rem;font-weight:700}.on{color:#5cffc9}.off{color:#ffb3b3}
 button{font:inherit;font-weight:600;padding:.65rem 1rem;margin:.2rem 0;border:0;border-radius:.7rem;background:var(--a);color:#0b1650;cursor:pointer}
 nav button{background:none;color:inherit;text-align:left}nav button.sel{background:var(--a);color:#0b1650}
-input:not([type=checkbox]):not([type=color]){font:inherit;width:100%;padding:.65rem;margin:.25rem 0;border:1px solid #8885;border-radius:.6rem;background:none;color:inherit}
-label{display:block;margin:.4rem 0}.login{margin:auto;width:min(92vw,24rem)}
+input:not([type=checkbox]):not([type=radio]):not([type=color]){font:inherit;width:100%;padding:.65rem;margin:.25rem 0;border:1px solid #8885;border-radius:.6rem;background:none;color:inherit}
+.login label{justify-content:center}label{display:flex;align-items:center;gap:.6rem;margin:.5rem 0;text-align:left}input[type=checkbox],input[type=radio]{width:1.2rem;height:1.2rem;margin:0;flex:none;accent-color:var(--a)}.login{margin:auto;width:min(92vw,24rem)}
 section{display:none}section.sel{display:block}
 @media(max-width:640px){body{display:block}nav{width:auto;flex-direction:row;overflow-x:auto}main{padding:1rem}}
 h1{font-weight:800;letter-spacing:-.01em}.d{border:1px solid #7ed6fc55}
@@ -61,11 +61,11 @@ body::after{content:"";position:fixed;right:0;bottom:0;width:35vmin;height:35vmi
 {% if setup %}<form method="post" action="/setup">{{tk()}}<p>Benvenuto: crea la password.</p>
 {% if code %}<p>Codice: <strong>{{code}}</strong></p>{% endif %}
 <input name="code" placeholder="Codice di configurazione" required>
-<input type="password" name="password" minlength="12" placeholder="Nuova password (min 12)" required><label><input type="checkbox" name="tos" required> Accetto i <a href="/tos" style="color:var(--a)">termini</a></label><button>Sì, continua</button></form>
-{% else %}<form method="post" action="/login">{{tk()}}<input type="password" name="password" placeholder="Password" required><button>Entra</button></form>{% endif %}</details></div>
+<input type="password" name="password" minlength="12" placeholder="Nuova password (min 12)" required>{{cap|safe}}<input name="captcha" inputmode="numeric" autocomplete="off" placeholder="Scrivi i 5 numeri" required><label><input type="checkbox" name="tos" required> Accetto i <a href="/tos" style="color:var(--a)">termini</a></label><button>Sì, continua</button></form>
+{% else %}<form method="post" action="/login">{{tk()}}<input type="password" name="password" placeholder="Password" required>{{cap|safe}}<input name="captcha" inputmode="numeric" autocomplete="off" placeholder="Scrivi i 5 numeri" required><button>Entra</button></form>{% endif %}</details></div>
 {% else %}
 <nav><b class="big">PiBox</b>
-<button data-t="home">🏠 Panoramica</button><button data-t="dev">📱 Dispositivi</button><button data-t="wifi">📶 Wi-Fi</button><button data-t="net">🌐 Connessione</button><button data-t="apps">🧩 App</button><button data-t="set">⚙️ Impostazioni</button></nav>
+<button data-t="home">🏠 Panoramica</button><button data-t="dev">📱 Dispositivi</button><button data-t="wifi">📶 Wi-Fi</button><button data-t="net">🌐 Connessione</button><button data-t="apps">🧩 App</button><button data-t="set">⚙️ Impostazioni</button><button onclick="location='/store'">🛒 App store</button></nav>
 <main>{% if msg %}<p class="d" role="alert">{{msg}}</p>{% endif %}
 <section id="home"><h1>Panoramica</h1><div class="grid">
 {% for n, ok in svc.items() %}<div class="d">{{n}}<div class="big {{ 'on' if ok else 'off' }}">{{ '● Attivo' if ok else '● Spento' }}</div></div>{% endfor %}</div>
@@ -96,6 +96,7 @@ body::after{content:"";position:fixed;right:0;bottom:0;width:35vmin;height:35vmi
 <section id="apps"><h1>App ufficiali</h1><form class="grid" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="app">
 <div class="d">Protezione SSH<br><button name="app" value="fail2ban">Installa fail2ban</button></div>
 <div class="d">Aggiornamenti automatici<br><button name="app" value="unattended-upgrades">Installa</button></div>
+<div class="d">Docker<br><button name="app" value="docker">Installa Docker</button></div>
 <div class="d">Statistiche traffico<br><button name="app" value="vnstat">Installa vnstat</button></div></form></section>
 <section id="set"><h1>Impostazioni</h1><form class="d" method="post" action="/action">{{tk()}}
 <input type="password" name="old" placeholder="Password attuale"><input type="password" name="new" minlength="12" placeholder="Nuova password">
@@ -142,12 +143,36 @@ def speeds():
 def tos():
     return "<meta charset=utf-8><h1>Termini di PiBox</h1><p>Usa PiBox solo su reti e dispositivi che hai il permesso di gestire. È fornito senza garanzie.</p><a href=/>Torna</a>"
 
+captchas = {}
+SEG = {"a": (2,2,18,2), "b": (18,2,18,18), "c": (18,18,18,34), "d": (2,34,18,34), "e": (2,18,2,34), "f": (2,2,2,18), "g": (2,18,18,18)}
+DIGITS = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcfgd"]
+
+def captcha():
+    r = secrets.SystemRandom()
+    code = "".join(r.choice("0123456789") for _ in range(5))
+    if len(captchas) > 500:
+        captchas.clear()
+    captchas.pop(session.get("cap"), None)
+    session["cap"] = secrets.token_hex(8)
+    captchas[session["cap"]] = code
+    j = lambda: r.uniform(-2, 2)
+    lines = [(x + i * 30 + j(), y + 6 + j(), u + i * 30 + j(), v + 6 + j())
+             for i, n in enumerate(code) for x, y, u, v in (SEG[s] for s in DIGITS[int(n)])]
+    lines += [(r.uniform(0, 150), r.uniform(0, 46), r.uniform(0, 150), r.uniform(0, 46)) for _ in range(5)]
+    r.shuffle(lines)
+    path = "".join(f"M{a:.1f} {b:.1f}L{c:.1f} {d:.1f}" for a, b, c, d in lines)
+    return f'<svg viewBox="0 0 150 46" width="100%" role="img" aria-label="Codice di verifica"><path d="{path}" stroke="#7ed6fc" stroke-width="2" fill="none"/></svg>'
+
+def human():
+    code = captchas.pop(session.get("cap"), None)  # vale una volta sola
+    return code is not None and request.form.get("captcha", "").strip() == code
+
 def page(msg=""):
     d, ips = load(), neighbors()
     d.setdefault("devices", {})
     session.setdefault("csrf", secrets.token_hex(16))
     local = not request.headers.get("X-Real-IP")  # solo schermo HDMI / tunnel SSH
-    return render_template_string(PAGE, speed=speeds(), cards=cards(), ap=output("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap"), setup=not d["password_hash"],
+    return render_template_string(PAGE, cap=captcha(), speed=speeds(), cards=cards(), ap=output("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap"), setup=not d["password_hash"],
         svc={n: output("systemctl", "is-active", u) == "active" for n, u in
              (("Sito", "nginx"), ("Firewall", "pibox-net"), ("VPN", "openvpn-server@pibox"), ("Docker", "docker"))},
         ssid=output("nmcli", "-g", "802-11-wireless.ssid", "connection", "show", "pibox-ap"),
@@ -184,6 +209,8 @@ def setup():
             abort(403)
         if n >= 5 and time.time() - t < 300:
             return page("Troppi tentativi: riprova tra 5 minuti.")
+        if not human():
+            return page("Numeri di verifica errati.")
         if "tos" not in f or not secrets.compare_digest(f.get("code", "").encode(), d.get("setup_code", "").encode()) or len(f.get("password", "")) < 12:
             fails["setup"] = (n + 1, time.time())
             return page("Codice errato o password troppo corta.")
@@ -200,6 +227,8 @@ def login():
     n, t = fails.get(ip, (0, 0))
     if n >= 5 and time.time() - t < 300:
         return page("Troppi tentativi: riprova tra 5 minuti.")
+    if not human():
+        return page("Numeri di verifica errati.")
     h = load()["password_hash"]
     if not check_password_hash(h, request.form.get("password", "")):
         fails[ip] = (n + 1, time.time())
@@ -220,7 +249,7 @@ def action():
         do = f.get("do")
         if do == "logout":
             session.clear()
-        elif do == "app" and f.get("app") in ("fail2ban", "unattended-upgrades", "vnstat", "wifi-repair"):
+        elif do == "app" and f.get("app") in ("fail2ban", "unattended-upgrades", "vnstat", "wifi-repair", "docker"):
             code = subprocess.run(["sudo", "/usr/local/sbin/pibox-app", f["app"]]).returncode
             return page("Operazione non riuscita." if code else "Operazione avviata.")
         elif do == "uplink" and f.get("uplink") in ["auto"] + [k for k, _ in cards()]:
@@ -261,3 +290,7 @@ def action():
             return Response(json.dumps(d), mimetype="application/json",
                 headers={"Content-Disposition": "attachment; filename=pibox-backup.json"})
     return redirect("/")
+
+app.config["MAX_CONTENT_LENGTH"] = 2_000_000
+import store
+store.register(app, load, save, lock, DATA)

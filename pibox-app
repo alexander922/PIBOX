@@ -1,6 +1,9 @@
 #!/bin/sh
 # Installa solo le app ufficiali in elenco (gira come root)
 case "$1" in
+  docker)
+    echo net.ipv4.ip_forward=1 >/etc/sysctl.d/99-pibox.conf; sysctl -q --system
+    exec systemd-run --collect apt-get install -y docker.io docker-compose docker-cli ;;
   uplink) exec systemctl start --no-block pibox-uplink.service ;;
   wifi-repair)
     nmcli connection modify pibox-ap 802-11-wireless.band bg 802-11-wireless.channel 1 802-11-wireless.powersave 2 wifi-sec.pmf disable wifi-sec.pairwise ccmp wifi-sec.group ccmp || exit 1
