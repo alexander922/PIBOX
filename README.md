@@ -16,6 +16,10 @@ Carica questi file in un repository e attiva Pages: `index.html` diventa la pagi
 di configurazione. Non caricare mai `pibox.json`, backup o file `.ovpn`.
 `.gitignore` aiuta a evitarlo, ma non è una protezione di sicurezza.
 
+## Configurazione iniziale
+Web, dashboard e schermo HDMI sono sempre installati. Al primo avvio apri `https://IP-DEL-PI`,
+inserisci il codice mostrato su HDMI o nel terminale e crea la password. Il sito è sulla porta 8080.
+
 ## Limiti
 - La dashboard usa un certificato autofirmato: il browser mostrerà un avviso.
 - Non inoltrare le porte 8443 o 80 sul router se non ti serve davvero.
