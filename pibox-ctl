@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Gira come root: legge i dispositivi salvati e aggiorna il firewall."""
+import json, re, subprocess
+
+devices = json.load(open("/var/lib/pibox/data.json")).get("devices", {})
+cmd = ["flush set inet pibox blocked", "flush set inet pibox noyt"]
+for mac, d in devices.items():
+    if not re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
+        continue
+    for flag, name in (("blocked", "blocked"), ("noyt", "noyt")):
+        if d.get(flag) is True:
+            cmd.append(f"add element inet pibox {name} {{ {mac} }}")
+subprocess.run(["/usr/sbin/nft", "-f", "-"], input="\n".join(cmd), text=True, check=True)

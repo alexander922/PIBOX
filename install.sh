@@ -1,0 +1,242 @@
+#!/usr/bin/env bash
+# PiBox - uso: sudo ./install.sh [pibox.json o backup]
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo "Esegui con sudo"; exit 1; }
+cd "$(dirname "$(readlink -f "$0")")"
+CFG=${1:+$(cd "$OLDPWD" && readlink -f "$1")}
+echo "Modello: $(tr -d '\0' </proc/device-tree/model)"
+read -rp "Usi PiBox solo su reti e dispositivi che hai il permesso di gestire. Accetti? (si/no) " ok
+[[ $ok == si ]] || exit 1
+
+install -d /etc/pibox
+getent passwd pibox >/dev/null || useradd -r -s /usr/sbin/nologin pibox
+install -d -o pibox -g pibox -m 750 /var/lib/pibox
+
+if [[ -z $CFG ]]; then
+  MODS=""
+  for m in vpn rete web dashboard hdmi docker; do
+    read -rp "Installo '$m'? (s/n) " a; [[ $a == s ]] && MODS+="$m "
+  done
+  HASH=""
+  if [[ $MODS == *dashboard* ]]; then
+    read -rsp "Password dashboard (min 12): " P; echo
+    [[ ${#P} -ge 12 ]] || { echo "Troppo corta"; exit 1; }
+    apt-get update && apt-get install -y python3-werkzeug
+    HASH=$(printf %s "$P" | python3 -c 'import sys;from werkzeug.security import generate_password_hash as g;print(g(sys.stdin.read(),method="pbkdf2:sha256:600000"))')
+  fi
+  CFG=$(mktemp)
+  python3 -c 'import json,sys;json.dump({"modules":sys.argv[1].split(),"password_hash":sys.argv[2]},open(sys.argv[3],"w"))' "$MODS" "$HASH" "$CFG"
+fi
+
+# La configurazione viene letta come dati, mai eseguita
+python3 - "$CFG" <<'PY'
+import json,sys
+c=json.load(open(sys.argv[1]))
+c["modules"]=[m for m in c.get("modules",[]) if m in ("vpn","rete","web","dashboard","hdmi","docker")]
+json.dump(c,open("/var/lib/pibox/data.json","w"))
+PY
+chown pibox:pibox /var/lib/pibox/data.json; chmod 600 /var/lib/pibox/data.json
+has(){ python3 -c 'import json,sys;sys.exit(sys.argv[1] not in json.load(open("/var/lib/pibox/data.json"))["modules"])' "$1"; }
+
+apt-get update
+apt-get install -y nftables nginx openssl sudo
+
+install -m 755 pibox-ctl /usr/local/sbin/pibox-ctl
+cat >/etc/pibox/rules.nft <<'EOF'
+table inet pibox
+delete table inet pibox
+table inet pibox {
+  set blocked { type ether_addr; }
+  set noyt { type ether_addr; }
+  set youtube { type ipv4_addr; flags timeout; timeout 1d; }
+  chain fwd {
+    type filter hook forward priority -5;
+    ether saddr @blocked drop
+    ether saddr @noyt ip daddr @youtube drop
+  }
+  chain nat {
+    type nat hook postrouting priority 100;
+    ip saddr 10.8.0.0/24 oifname != "tun0" masquerade
+  }
+}
+EOF
+cat >/etc/systemd/system/pibox-net.service <<'EOF'
+[Unit]
+Description=Regole PiBox
+After=nftables.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/pibox/rules.nft
+ExecStartPost=/usr/local/sbin/pibox-ctl
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload; systemctl enable --now pibox-net
+
+# Internet può arrivare da cavo o Wi-Fi; l'access point usa un'altra scheda Wi-Fi
+UP=$(ip route show default | awk '{print $5; exit}')
+AP=""
+for i in /sys/class/net/wlan*; do
+  i=${i##*/}
+  if [[ -e /sys/class/net/$i && $i != "$UP" ]]; then AP=$i; break; fi
+done
+if has rete && [[ -z $AP ]]; then
+  echo "Internet arriva dall'unica scheda Wi-Fi: per la rete filtrata serve il cavo o un adattatore Wi-Fi USB. Salto il modulo 'rete'."
+elif has rete; then
+  if [[ $AP == wlan0 ]]; then BAND=a CH=36; else BAND=bg CH=6; fi
+  read -rp "Nome della nuova rete Wi-Fi: " SSID
+  read -rsp "Password Wi-Fi (min 12): " WP; echo
+  [[ ${#WP} -ge 12 ]] || { echo "Troppo corta"; exit 1; }
+  apt-get install -y network-manager dnsmasq-base
+  raspi-config nonint do_wifi_country IT
+  install -d /etc/NetworkManager/dnsmasq-shared.d
+  { for d in doubleclick.net googlesyndication.com googleadservices.com adnxs.com taboola.com outbrain.com; do
+      echo "address=/$d/0.0.0.0"; done
+    echo "nftset=/youtube.com/googlevideo.com/ytimg.com/youtu.be/4#inet#pibox#youtube"
+  } >/etc/NetworkManager/dnsmasq-shared.d/pibox.conf
+  nmcli con delete pibox-ap 2>/dev/null || true
+  nmcli con add type wifi ifname "$AP" con-name pibox-ap ssid "$SSID" autoconnect yes \
+    802-11-wireless.mode ap 802-11-wireless.band $BAND 802-11-wireless.channel $CH \
+    wifi-sec.key-mgmt wpa-psk wifi-sec.proto rsn wifi-sec.psk "$WP" \
+    ipv4.method shared ipv4.addresses 10.42.0.1/24 ipv6.method disabled
+  nmcli con up pibox-ap
+fi
+
+if has vpn; then
+  apt-get install -y openvpn easy-rsa
+  read -rp "Indirizzo pubblico o DDNS di casa: " HOST
+  PKI=/etc/openvpn/easy-rsa
+  if [[ ! -d $PKI ]]; then
+    make-cadir $PKI
+    (cd $PKI; export EASYRSA_BATCH=1
+     ./easyrsa init-pki; ./easyrsa build-ca nopass
+     ./easyrsa build-server-full server nopass
+     ./easyrsa build-client-full client1 nopass)
+    openvpn --genkey secret $PKI/ta.key
+  fi
+  id vpnuser &>/dev/null || useradd -r -s /usr/sbin/nologin vpnuser
+  echo "Password VPN (utente: vpnuser)"; passwd vpnuser
+  printf '%s\n' "auth requisite pam_succeed_if.so user = vpnuser" \
+    "auth required pam_unix.so" "account required pam_unix.so" >/etc/pam.d/openvpn
+  PLUG=$(find /usr/lib -name openvpn-plugin-auth-pam.so | head -1)
+  cat >/etc/openvpn/server/pibox.conf <<EOF
+port 1194
+proto udp
+dev tun0
+topology subnet
+server 10.8.0.0 255.255.255.0
+ca $PKI/pki/ca.crt
+cert $PKI/pki/issued/server.crt
+key $PKI/pki/private/server.key
+dh none
+tls-crypt $PKI/ta.key
+tls-version-min 1.3
+data-ciphers AES-256-GCM
+plugin $PLUG openvpn
+push "redirect-gateway def1"
+push "dhcp-option DNS 9.9.9.9"
+keepalive 10 60
+persist-tun
+user nobody
+group nogroup
+EOF
+  echo "net.ipv4.ip_forward=1" >/etc/sysctl.d/99-pibox.conf; sysctl --system >/dev/null
+  systemctl enable openvpn-server@pibox; systemctl restart openvpn-server@pibox
+  umask 077
+  { printf '%s\n' client "dev tun" "proto udp" "remote $HOST 1194" nobind \
+      "remote-cert-tls server" "data-ciphers AES-256-GCM" auth-user-pass
+    echo "<ca>"; cat $PKI/pki/ca.crt; echo "</ca>"
+    echo "<cert>"; openssl x509 -in $PKI/pki/issued/client1.crt; echo "</cert>"
+    echo "<key>"; cat $PKI/pki/private/client1.key; echo "</key>"
+    echo "<tls-crypt>"; cat $PKI/ta.key; echo "</tls-crypt>"
+  } >/root/client1.ovpn
+  umask 022
+  echo "Profilo: /root/client1.ovpn. Apri la porta UDP 1194 sul router."
+fi
+
+rm -f /etc/nginx/sites-enabled/default /etc/nginx/sites-enabled/pibox-*
+if has web; then
+  install -d /var/www/pibox
+  [[ -f /var/www/pibox/index.html ]] || echo '<!doctype html><meta charset="utf-8"><h1>Il tuo sito PiBox</h1>' >/var/www/pibox/index.html
+  find /var/www/pibox -type f \( -name '*.html' -o -name '*.css' -o -name '*.js' \) -exec gzip -9kf {} +
+  cat >/etc/nginx/sites-available/pibox-web <<'EOF'
+server {
+  listen 80 default_server;
+  root /var/www/pibox;
+  server_tokens off;
+  gzip on; gzip_static on; gzip_types text/css application/javascript;
+  add_header X-Content-Type-Options nosniff;
+  add_header Content-Security-Policy "default-src 'self'";
+}
+EOF
+  ln -s ../sites-available/pibox-web /etc/nginx/sites-enabled/
+fi
+
+if has dashboard; then
+  apt-get install -y python3-flask gunicorn
+  install -d /opt/pibox; install -m 644 app.py /opt/pibox/
+  openssl rand -hex 32 >/etc/pibox/secret; chgrp pibox /etc/pibox/secret; chmod 640 /etc/pibox/secret
+  [[ -f /etc/pibox/tls.key ]] || openssl req -x509 -newkey rsa:3072 -nodes -days 825 -subj /CN=pibox \
+    -keyout /etc/pibox/tls.key -out /etc/pibox/tls.crt
+  echo 'pibox ALL=(root) NOPASSWD: /usr/local/sbin/pibox-ctl ""' >/etc/sudoers.d/pibox
+  chmod 440 /etc/sudoers.d/pibox
+  cat >/etc/systemd/system/pibox-web.service <<'EOF'
+[Service]
+User=pibox
+WorkingDirectory=/opt/pibox
+ExecStart=/usr/bin/gunicorn -w 1 --threads 4 -b 127.0.0.1:5000 app:app
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+EOF
+  cat >/etc/nginx/sites-available/pibox-dash <<'EOF'
+server {
+  listen 8443 ssl;
+  ssl_certificate /etc/pibox/tls.crt;
+  ssl_certificate_key /etc/pibox/tls.key;
+  location / { proxy_pass http://127.0.0.1:5000; proxy_set_header Host $http_host; proxy_set_header X-Real-IP $remote_addr; }
+}
+EOF
+  ln -s ../sites-available/pibox-dash /etc/nginx/sites-enabled/
+  systemctl daemon-reload; systemctl enable pibox-web; systemctl restart pibox-web
+  echo "Dashboard: https://$(hostname -I | awk '{print $1}'):8443"
+fi
+if has docker; then
+  # Inoltro attivo prima di Docker: così non blocca il traffico di Wi-Fi e VPN
+  echo "net.ipv4.ip_forward=1" >/etc/sysctl.d/99-pibox.conf; sysctl --system >/dev/null
+  apt-get install -y docker.io docker-compose
+  # Sulle versioni recenti il comando "docker" è in un pacchetto separato
+  if apt-cache show docker-cli >/dev/null 2>&1; then apt-get install -y docker-cli; fi
+  systemctl enable --now docker
+  echo "Docker pronto: usa 'sudo docker'."
+fi
+nginx -t && systemctl restart nginx
+
+if has hdmi && has dashboard; then
+  apt-get install -y cage chromium
+  id pikiosk &>/dev/null || useradd -m -G video,render,input pikiosk
+  printf '%s\n' "auth required pam_unix.so nullok" "account required pam_unix.so" \
+    "session required pam_unix.so" "session required pam_systemd.so" >/etc/pam.d/cage
+  cat >/etc/systemd/system/pibox-hdmi.service <<'EOF'
+[Unit]
+After=systemd-user-sessions.service pibox-web.service
+Conflicts=getty@tty1.service
+[Service]
+User=pikiosk
+PAMName=cage
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty-fail
+UtmpIdentifier=tty1
+UtmpMode=user
+ExecStart=/usr/bin/cage -- /usr/bin/chromium --kiosk --incognito --password-store=basic http://localhost:5000
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload; systemctl enable pibox-hdmi; systemctl restart pibox-hdmi
+fi
+echo "Fatto."

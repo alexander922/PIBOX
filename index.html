@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prepara il tuo PiBox</title>
+<style>
+:root{--bg:#eef3f1;--ink:#14322b;--a:#b3124f;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#10211d;--ink:#e3efea}}
+body{font:17px/1.6 system-ui;background:var(--bg);color:var(--ink);max-width:34rem;margin:auto;padding:1rem}
+h1{border-bottom:6px solid var(--a)}label{display:block;margin:.6rem 0}
+input[type=password]{width:100%;font:inherit;padding:.4rem;box-sizing:border-box}
+button{font:inherit;background:var(--a);color:#fff;border:0;padding:.6rem 1rem}
+</style>
+<h1>Prepara il tuo PiBox</h1>
+<form id="f">
+<label><input type="checkbox" name="m" value="vpn" checked> VPN privata AES-256</label>
+<label><input type="checkbox" name="m" value="rete" checked> Rete Wi-Fi filtrata</label>
+<label><input type="checkbox" name="m" value="web" checked> Hosting del sito</label>
+<label><input type="checkbox" name="m" value="dashboard" checked> Dashboard</label>
+<label><input type="checkbox" name="m" value="docker" checked> Docker</label>
+<label><input type="checkbox" name="m" value="hdmi" checked> Dashboard anche sullo schermo HDMI</label>
+<label>Password dashboard (almeno 12 caratteri)<input type="password" id="p" minlength="12"></label>
+<label><input type="checkbox" required> Accetto i termini: lo uso solo su reti e dispositivi che ho il permesso di gestire, senza garanzie.</label>
+<button>Scarica pibox.json</button>
+<p id="s" role="status"></p>
+</form>
+<script>
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+f.onsubmit = async e => {
+  e.preventDefault();
+  const modules = [...f.querySelectorAll("[name=m]:checked")].map(x => x.value);
+  let password_hash = "";
+  if (modules.includes("dashboard")) {
+    if (p.value.length < 12) { s.textContent = "La password deve avere almeno 12 caratteri."; return; }
+    const enc = new TextEncoder(), salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+    const key = await crypto.subtle.importKey("raw", enc.encode(p.value), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits(
+      {name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 600000}, key, 256);
+    password_hash = `pbkdf2:sha256:600000$${salt}$${hex(bits)}`;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({modules, password_hash})], {type: "application/json"}));
+  a.download = "pibox.json";
+  a.click();
+  s.textContent = "File scaricato. Copialo sul Pi ed esegui: sudo ./install.sh pibox.json";
+};
+</script>
+</html>

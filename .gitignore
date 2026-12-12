@@ -1,0 +1,5 @@
+pibox*.json
+*.ovpn
+*.key
+*.crt
+__pycache__/
