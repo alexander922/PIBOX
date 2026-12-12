@@ -1,0 +1,8 @@
+github.developerdan.com/hosts/lists/ads-and-tracking-extended.txt
+phishing.army/download/phishing_army_blocklist.txt
+github.developerdan.com/hosts/lists/amp-hosts-extended.txt
+https://www.github.developerdan.com/hosts/lists/facebook-extended.txt
+https://big.oisd.nl/
+https://nsfw.oisd.nl/
+https://someonewhocares.org/hosts/zero/
+https://someonewhocares.org/hosts/ipv6zero/
