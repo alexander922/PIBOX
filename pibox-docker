@@ -3,6 +3,9 @@
 import json, os, subprocess, sys
 
 APPS = {
+    "navidrome": ("deluan/navidrome:latest", ["-p", "4533:4533", "-v", "pibox-navi:/data", "-v", "/srv/media:/music:ro"]),
+    "freshrss": ("freshrss/freshrss:latest", ["-p", "8082:80", "-v", "pibox-rss:/var/www/FreshRSS/data"]),
+    "gitea": ("gitea/gitea:latest", ["-p", "3000:3000", "-v", "pibox-gitea:/data"]),
     "kuma": ("louislam/uptime-kuma:2-slim", ["-p", "3001:3001", "-v", "pibox-kuma:/app/data"]),
     "jellyfin": ("jellyfin/jellyfin:latest", ["-p", "8096:8096", "-v", "pibox-jelly:/config", "-v", "pibox-jelly-cache:/cache", "-v", "/srv/media:/media:ro"]),
     "home": ("ghcr.io/home-assistant/home-assistant:stable", ["--network", "host", "-v", "pibox-home:/config"]),

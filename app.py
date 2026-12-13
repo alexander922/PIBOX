@@ -105,7 +105,10 @@ main{margin:auto}nav button{border-radius:2rem}.d{border-radius:1.4rem;box-shado
 {% if not dk %}<p>Prima installa Docker dalla pagina Extra.</p>
 {% elif st == "attiva" %}<p class="on">● Attiva</p><a class="go" href="http://{{host}}:{{port}}" target="_blank">Apri</a> <button name="what" value="remove">Rimuovi</button>
 {% elif st == "installo" %}<p>⏳ Sto scaricando, ci vuole qualche minuto.</p><a class="go" href="/">Aggiorna</a>
-{% else %}{% if st == "errore" %}<p class="off">Non riuscita. Controlla internet e riprova.</p>{% endif %}<button name="what" value="install">Installa</button>{% endif %}</form>{% endfor %}</div></section>
+{% else %}{% if st == "errore" %}<p class="off">Non riuscita. Controlla internet e riprova.</p>{% endif %}<button name="what" value="install">Installa</button>{% endif %}</form>{% endfor %}
+<form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="homedroid"><div class="big">🤖 Homedroid</div>
+<p>Gira sul tuo Android, non su PiBox. Scrivi l'indirizzo Tailscale del telefono.</p><input name="addr" value="{{data.get('homedroid','')}}" placeholder="100.x.y.z">
+<button>Salva</button> {% if data.get('homedroid') %}<a class="go" href="http://{{data.homedroid}}:8800" target="_blank">Apri</a>{% endif %}</form></div></section>
 <section id="apps"><h1>Extra</h1><form class="grid" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="app">
 <div class="d">Blocca chi prova a indovinare la password<br><button name="app" value="fail2ban">Installa la protezione</button></div>
 <div class="d">Aggiornamenti automatici<br><button name="app" value="unattended-upgrades">Installa</button></div>
@@ -183,7 +186,10 @@ def human():
     code = captchas.pop(session.get("cap"), None)  # vale una volta sola
     return code is not None and request.form.get("captcha", "").strip() == code
 
-CATALOG = [("kuma", "📈", "Uptime Kuma", "Ti avvisa se un sito o un apparecchio smette di rispondere.", 3001),
+CATALOG = [("navidrome", "🎵", "Navidrome", "La tua musica ovunque in casa.", 4533),
+           ("freshrss", "📰", "FreshRSS", "Le notizie dei siti che segui.", 8082),
+           ("gitea", "🗂️", "Gitea", "Conserva i tuoi progetti di codice.", 3000),
+           ("kuma", "📈", "Uptime Kuma", "Ti avvisa se un sito o un apparecchio smette di rispondere.", 3001),
            ("jellyfin", "🎬", "Jellyfin", "I tuoi film e la tua musica, in casa.", 8096),
            ("home", "💡", "Home Assistant", "Controlla luci e apparecchi smart.", 8123)]
 
@@ -294,6 +300,9 @@ def action():
         elif do == "docker" and f.get("app") in [c[0] for c in CATALOG] and f.get("what") in ("install", "remove"):
             code = subprocess.run(["sudo", "/usr/local/sbin/pibox-docker", f["what"], f["app"]]).returncode
             return page("Qualcosa non ha funzionato. Riprova." if code else "Fatto. Se stai installando, attendi qualche minuto.")
+        elif do == "homedroid" and re.fullmatch(r"[A-Za-z0-9.-]{0,60}", f.get("addr", "")):
+            d["homedroid"] = f["addr"]
+            save(d)
         elif do == "test":
             code = subprocess.run(["ping", "-c3", "-W2", "1.1.1.1"], capture_output=True).returncode
             return page("PiBox non riesce a collegarsi a internet." if code else "Internet funziona.")

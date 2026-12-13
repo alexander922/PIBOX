@@ -8,41 +8,43 @@ LOG=/var/log/pibox-install.log; : >"$LOG"; chmod 600 "$LOG"
 # Barra di avanzamento: l'output tecnico finisce nel log
 draw(){ local n=$(($1*40/100)) f e; printf -v f '%*s' "$n" ''; printf -v e '%*s' $((40-n)) ''
 printf '\033[48;5;19m\033[2J\033[H\n\n\033[1;97m                    P I   B O X\n\n   Loading... %d%%\n\n   \033[38;5;117m%s\033[38;5;61m%s\n\n\033[97m   %s\n\n' "$1" "${f// /█}" "${e// /░}" "$2"; }
-W=/run/pibox-progress; mkdir -p $W
-cat >$W/index.html <<'EOF'
-<!doctype html><meta charset="utf-8"><title>PiBox</title><body style="font:2rem system-ui;background:#1b1358;color:#fff;text-align:center;padding-top:20vh">
-<h1>PI BOX</h1><progress id="b" max="100" style="width:80%;height:2rem"></progress><p id="t">Loading...</p>
-<script>setInterval(async()=>{const d=await(await fetch("p.json",{cache:"no-store"})).json();b.value=d.p;t.textContent=d.p+"% "+d.t;if(d.p>=100)setTimeout(()=>location.href="https://"+location.hostname,3000)},1000)</script>
-EOF
+W=/run/pibox-progress; rm -rf $W; install -d -m 700 $W
+cp setup-web.py $W/
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=pibox -keyout $W/k.pem -out $W/c.pem >>"$LOG" 2>&1
+CODE=$(python3 -c 'import secrets;print(f"{secrets.randbelow(10**8):08d}")')
 command systemctl stop pibox-progress >/dev/null 2>&1 || true
-systemd-run --quiet --collect --unit=pibox-progress python3 -m http.server 8833 --directory $W >>"$LOG" 2>&1 || true
-echo "Avanzamento nel browser: http://$(hostname -I | awk '{print $1}'):8833"; sleep 5
-step(){ printf '{"p":%d,"t":"%s"}' "$1" "$2" >$W/p.json; draw "$@"; draw "$@" 2>/dev/null >/dev/tty1 || true; }
+systemd-run --quiet --collect --unit=pibox-progress python3 $W/setup-web.py $W "$CODE" >>"$LOG" 2>&1
+MSG="Apri https://$(hostname -I | awk '{print $1}'):8833   Codice: $CODE"
+printf '\033[40;97m\033[2J\033[H\n\n   PI BOX\n\n   %s\n\n' "$MSG"
+printf '\033[2J\033[H\n\n   PI BOX\n\n   %s\n' "$MSG" 2>/dev/null >/dev/tty1 || true
+step(){ printf '{"p":%d,"t":"%s"}' "$1" "$2" >$W/p.json; draw "$@" 2>/dev/null >/dev/tty1 || true; }
 for c in apt-get systemctl nmcli sysctl nginx raspi-config make-cadir; do
   eval "$c(){ command $c \"\$@\" >>\"\$LOG\" 2>&1; }"
 done
 # se un'altra installazione è in corso, aspetta fino a 15 minuti invece di fermarsi
 apt-get(){ command apt-get -o DPkg::Lock::Timeout=900 "$@" >>"$LOG" 2>&1; }
 set -E
-trap 'echo; echo "Errore. Ultime righe di $LOG:"; tail -n 20 "$LOG"' ERR
+trap 'printf "{\\"p\\":-1,\\"t\\":\\"Errore: guarda il terminale\\"}" >/run/pibox-progress/p.json 2>/dev/null; echo; echo "Errore. Ultime righe di $LOG:"; tail -n 20 "$LOG"' ERR
 CFG=${1:+$(cd "$OLDPWD" && readlink -f "$1")}
 echo "Modello: $(tr -d '\0' </proc/device-tree/model)"
-read -rp "Userai PiBox solo su reti e apparecchi tuoi o con il permesso del proprietario. Accetti? (si/no) " ok
-[[ $ok == si ]] || exit 1
 
 install -d /etc/pibox
 getent passwd pibox-web >/dev/null || useradd -r -U -s /usr/sbin/nologin pibox-web
 install -d -o pibox-web -g pibox-web -m 750 /var/lib/pibox
 
-if [[ -z $CFG ]]; then
-  MODS="web dashboard hdmi "
-  for m in vpn rete docker; do
-    case $m in vpn) q="Vuoi collegarti a casa in sicurezza quando sei fuori (VPN)?";; rete) q="Vuoi creare un Wi-Fi con blocco pubblicità e siti pericolosi?";; docker) q="Vuoi le app avanzate (Docker)?";; esac
-    read -rp "$q (s/n) " a; if [[ $a == s ]]; then MODS+="$m "; fi
-  done
-  CFG=$(mktemp)
-  python3 -c 'import json,sys;json.dump({"modules":sys.argv[1].split()},open(sys.argv[2],"w"))' "$MODS" "$CFG"
-fi
+ans(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get(sys.argv[2],""))' "$W/answers.json" "$1"; }
+echo "In attesa delle scelte dalla pagina web..."
+while [[ ! -f $W/answers.json ]]; do sleep 2; done
+SSID=$(ans ssid); WP=$(ans wifi_pw); HOST=$(ans vpn_host); VP=$(ans vpn_pw)
+BASE=${CFG:-}; CFG=$(mktemp)
+python3 - "$W/answers.json" "$BASE" "$CFG" <<'PY'
+import json,sys
+a=json.load(open(sys.argv[1])); c=json.load(open(sys.argv[2])) if sys.argv[2] else {}
+c["modules"]=["web","dashboard","hdmi"]+a["modules"].split()
+if a.get("password_hash"): c["password_hash"]=a["password_hash"]
+json.dump(c,open(sys.argv[3],"w"))
+PY
+rm -f "$W/answers.json"
 
 # La configurazione viene letta come dati, mai eseguita
 python3 - "$CFG" <<'PY'
@@ -114,9 +116,6 @@ if has rete && [[ -z $AP ]]; then
   echo "Internet arriva dall'unica scheda Wi-Fi: per la rete filtrata serve il cavo o un adattatore Wi-Fi USB. Salto il modulo 'rete'."
 elif has rete; then
   if [[ $AP == wlan0 ]]; then BAND=a CH=36; else BAND=bg CH=1; fi
-  read -rp "Nome della nuova rete Wi-Fi: " SSID
-  read -rsp "Password Wi-Fi (min 12): " WP; echo
-  [[ ${#WP} -ge 12 ]] || { echo "Troppo corta"; exit 1; }
   apt-get install -y --no-upgrade network-manager dnsmasq-base
   raspi-config nonint do_wifi_country IT
   install -d /etc/NetworkManager/dnsmasq-shared.d
@@ -137,7 +136,6 @@ fi
 step 40 "VPN"
 if has vpn; then
   apt-get install -y openvpn easy-rsa
-  read -rp "Indirizzo pubblico o DDNS di casa: " HOST
   PKI=/etc/openvpn/easy-rsa
   if [[ ! -d $PKI ]]; then
     make-cadir $PKI
@@ -148,7 +146,7 @@ if has vpn; then
     openvpn --genkey secret $PKI/ta.key >>"$LOG" 2>&1
   fi
   id vpnuser &>/dev/null || useradd -r -s /usr/sbin/nologin vpnuser
-  echo "Password VPN (utente: vpnuser)"; passwd vpnuser
+  printf 'vpnuser:%s\n' "$VP" | chpasswd
   printf '%s\n' "auth requisite pam_succeed_if.so user = vpnuser" \
     "auth required pam_unix.so" "account required pam_unix.so" >/etc/pam.d/openvpn
   PLUG=$(find /usr/lib -name openvpn-plugin-auth-pam.so | head -1)
@@ -218,7 +216,7 @@ if has dashboard; then
     echo "pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-app $a" >>/etc/sudoers.d/pibox
   done
   echo "pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-docker status" >>/etc/sudoers.d/pibox
-  for a in kuma jellyfin home; do for c in install remove; do
+  for a in kuma jellyfin home navidrome freshrss gitea; do for c in install remove; do
     echo "pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-docker $c $a" >>/etc/sudoers.d/pibox
   done; done
   chmod 440 /etc/sudoers.d/pibox

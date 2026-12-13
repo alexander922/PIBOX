@@ -53,3 +53,9 @@ in pochi secondi. La prima installazione si fa ancora dal terminale.
 Nella pagina "App pronte": Uptime Kuma (porta 3001), Jellyfin (8096, film in /srv/media) e Home Assistant (8123).
 Serve Docker (pagina "Extra"). Appena installi un'app, apri subito la pagina e crea il tuo account.
 "Rimuovi" toglie l'app ma conserva i suoi dati.
+
+## Installazione dal browser
+Lancia `sudo bash install.sh`: il terminale mostra solo un indirizzo (https, porta 8833) e un codice.
+Termini, scelte e password si inseriscono in quella pagina, che poi mostra l'avanzamento.
+Questa parte sostituisce le domande nel terminale descritte sopra.
+Altre app pronte: Navidrome (4533), FreshRSS (8082), Gitea (3000).
