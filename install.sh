@@ -251,6 +251,31 @@ server {
 }
 EOF
   ln -s ../sites-available/pibox-dash /etc/nginx/sites-enabled/
+  {
+    # alle app non viene mai passato il cookie di accesso alla dashboard
+    echo 'map $http_cookie $pibox_cookie { default $http_cookie; "~^(?<prima>.*?)(?:; )?pibox_sess=[^;]*(?<dopo>.*)$" "$prima$dopo"; }'
+    echo 'map $http_upgrade $pibox_conn { default upgrade; "" close; }'
+    for p in 3001 8096 8123 4533 8082 3000; do
+      cat <<EOF
+server {
+  listen 1$p ssl;
+  ssl_certificate /etc/pibox/tls.crt;
+  ssl_certificate_key /etc/pibox/tls.key;
+  location / {
+    proxy_pass http://127.0.0.1:$p;
+    proxy_http_version 1.1;
+    proxy_set_header Host \$http_host;
+    proxy_set_header Upgrade \$http_upgrade;
+    proxy_set_header Connection \$pibox_conn;
+    proxy_set_header Cookie \$pibox_cookie;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header Content-Security-Policy;
+  }
+}
+EOF
+    done
+  } >/etc/nginx/sites-available/pibox-apps
+  ln -s ../sites-available/pibox-apps /etc/nginx/sites-enabled/
   systemctl daemon-reload; systemctl enable pibox-web; systemctl restart pibox-web
   echo "Dashboard: https://$(hostname -I | awk '{print $1}')"
 fi

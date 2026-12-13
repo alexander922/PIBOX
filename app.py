@@ -6,7 +6,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 DATA = "/var/lib/pibox/data.json"
 app = Flask(__name__)
 app.secret_key = open("/etc/pibox/secret").read().strip()
-app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True,
+app.config.update(SESSION_COOKIE_NAME="pibox_sess", SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True,
                   SESSION_COOKIE_SAMESITE="Strict", PERMANENT_SESSION_LIFETIME=1800,
                   SESSION_REFRESH_EACH_REQUEST=False)
 lock, fails = threading.Lock(), {}
@@ -69,7 +69,7 @@ main{margin:auto}nav button{border-radius:2rem}.d{border-radius:1.4rem;box-shado
 {% else %}<form method="post" action="/login">{{tk()}}<input type="password" name="password" placeholder="Password" required>{{cap|safe}}<input name="captcha" inputmode="numeric" autocomplete="off" placeholder="Scrivi i 5 numeri" required><button>Accedi</button></form>{% endif %}</details></div>
 {% else %}
 <nav><b class="big">PiBox</b>
-<button data-t="home">🏠 Home</button><button data-t="dev">📱 Dispositivi</button><button data-t="wifi">📶 Wi-Fi</button><button data-t="net">🌐 Connessione</button><button data-t="docker">🐳 App pronte</button><button data-t="apps">🧩 Extra</button><button data-t="set">⚙️ Impostazioni</button><button onclick="location='/store'">🛒 Le mie app</button><button onclick="location='/site'">🌍 Il mio sito</button></nav>
+<button data-t="home">🏠 Home</button><button data-t="dev">📱 Dispositivi</button><button data-t="wifi">📶 Wi-Fi</button><button data-t="net">🌐 Connessione</button><button data-t="docker">🐳 App pronte</button><button data-t="run">▶️ Apri app</button><button data-t="apps">🧩 Extra</button><button data-t="set">⚙️ Impostazioni</button><button onclick="location='/store'">🛒 Le mie app</button><button onclick="location='/site'">🌍 Il mio sito</button></nav>
 <main>{% if msg %}<p class="d" role="alert">{{msg}}</p>{% endif %}
 <section id="home"><h1>Come va il tuo PiBox</h1><div class="grid tiles">
 {% for t, n in [("dev","📱 Dispositivi"),("wifi","📶 Wi-Fi"),("net","🌐 Connessione"),("docker","🐳 App pronte")] %}<button onclick="document.querySelector('nav [data-t={{t}}]').click()">{{n}}</button>{% endfor %}</div><div class="grid">
@@ -103,12 +103,18 @@ main{margin:auto}nav button{border-radius:2rem}.d{border-radius:1.4rem;box-shado
 <form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="docker"><input type="hidden" name="app" value="{{k}}">
 <div class="big">{{icon}} {{title}}</div><p>{{text}}</p>
 {% if not dk %}<p>Prima installa Docker dalla pagina Extra.</p>
-{% elif st == "attiva" %}<p class="on">● Attiva</p><a class="go" href="http://{{host}}:{{port}}" target="_blank">Apri</a> <button name="what" value="remove">Rimuovi</button>
+{% elif st == "attiva" %}<p class="on">● Attiva</p><button type="button" data-port="{{port}}">Apri qui</button> <button name="what" value="remove">Rimuovi</button>
 {% elif st == "installo" %}<p>⏳ Sto scaricando, ci vuole qualche minuto.</p><a class="go" href="/">Aggiorna</a>
 {% else %}{% if st == "errore" %}<p class="off">Non riuscita. Controlla internet e riprova.</p>{% endif %}<button name="what" value="install">Installa</button>{% endif %}</form>{% endfor %}
 <form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="homedroid"><div class="big">🤖 Homedroid</div>
 <p>Gira sul tuo Android, non su PiBox. Scrivi l'indirizzo Tailscale del telefono.</p><input name="addr" value="{{data.get('homedroid','')}}" placeholder="100.x.y.z">
 <button>Salva</button> {% if data.get('homedroid') %}<a class="go" href="http://{{data.homedroid}}:8800" target="_blank">Apri</a>{% endif %}</form></div></section>
+<section id="run"><h1>Apri app</h1>
+{% for k, icon, title, text, port in catalog if dk.get(k) == "attiva" %}<button data-port="{{port}}">{{icon}} {{title}}</button> {% endfor %}
+{% for i, n in data.get("apps", {}).items() %}<button data-local="{{i}}">📄 {{n}}</button> {% endfor %}
+<p id="hint">Scegli un'app. Se ne manca una, installala da "App pronte".</p>
+<p><a class="go" id="full" target="_blank" hidden>A schermo intero</a></p>
+<iframe id="view" title="Anteprima app" hidden style="width:100%;height:70vh;border:2px solid #7ed6fc;border-radius:1rem;background:#fff"></iframe></section>
 <section id="apps"><h1>Extra</h1><form class="grid" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="app">
 <div class="d">Blocca chi prova a indovinare la password<br><button name="app" value="fail2ban">Installa la protezione</button></div>
 <div class="d">Aggiornamenti automatici<br><button name="app" value="unattended-upgrades">Installa</button></div>
@@ -125,6 +131,12 @@ const show = t => { sessionStorage.tab = t;
   document.querySelectorAll("[data-t]").forEach(b => b.classList.toggle("sel", b.dataset.t === t)); };
 document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => show(b.dataset.t));
 show(sessionStorage.tab || "home");
+const openApp = (url, local) => { show("run");
+  if (local) view.setAttribute("sandbox", "allow-scripts"); else view.removeAttribute("sandbox");
+  view.src = url; view.hidden = false; full.href = url; full.hidden = false;
+  hint.textContent = "Se il riquadro resta vuoto, premi \\"A schermo intero\\" una volta e accetta l'avviso."; };
+document.querySelectorAll("[data-port]").forEach(b => b.onclick = () => openApp(`https://${location.hostname}:1${b.dataset.port.padStart(4, "0")}`));
+document.querySelectorAll("[data-local]").forEach(b => b.onclick = () => openApp(`/apps/${b.dataset.local}`, true));
 </script>
 {% endif %}
 <script>
@@ -132,7 +144,7 @@ let dirty = false;
 addEventListener("input", () => dirty = true);
 setInterval(async () => {
   const v = await (await fetch("/version")).text();
-  if (v !== "{{version}}" && !dirty) location.replace("/");
+  if (v !== "{{version}}" && !dirty && !document.querySelector("iframe[src]")) location.replace("/");
 }, 3000);
 </script>"""
 
@@ -214,7 +226,7 @@ def page(msg=""):
 
 @app.after_request
 def headers(r):
-    r.headers["X-Frame-Options"] = "DENY"
+    r.headers["X-Frame-Options"] = "SAMEORIGIN"
     r.headers["Cache-Control"] = "no-store"
     return r
 

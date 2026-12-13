@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 """Pagina temporanea (https, porta 8833): domande di installazione e poi avanzamento."""
-import hashlib, json, os, re, secrets, ssl, sys
+import hashlib, json, os, re, secrets, ssl, sys, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
 W, CODE = sys.argv[1], sys.argv[2]
 tries = 0
+def public_ip():
+    try:
+        ip = urllib.request.urlopen("https://api.ipify.org", timeout=6).read(64).decode().strip()
+        return ip if re.fullmatch(r"[0-9a-fA-F.:]{7,45}", ip) else ""
+    except OSError:
+        return ""
+IP = public_ip()
 STYLE = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PI BOX</title>
 <style>body{font:1.1rem system-ui;color:#fff;background:radial-gradient(#2357e8,#1b1358) fixed;max-width:32rem;margin:auto;padding:1rem;text-align:center}
 form{text-align:left}label{display:block;margin:.8rem 0}input:not([type=checkbox]){display:block;width:100%;box-sizing:border-box;padding:.6rem;font:inherit}
@@ -16,7 +23,7 @@ FORM = """<p role="alert">{msg}</p><form method="post">
 <label><input type="checkbox" name="rete"> Wi-Fi di PiBox con blocco pubblicità</label>
 <label>Nome del nuovo Wi-Fi<input name="ssid" maxlength="32"></label><label>Password del nuovo Wi-Fi (almeno 12)<input type="password" name="wifi_pw"></label>
 <label><input type="checkbox" name="vpn"> VPN per collegarti da fuori casa</label>
-<label>Indirizzo pubblico di casa<input name="vpn_host"></label><label>Password VPN (almeno 12)<input type="password" name="vpn_pw"></label>
+<label>Indirizzo pubblico di casa (trovato da solo, puoi cambiarlo)<input name="vpn_host" value="{ip}"></label><label>Password VPN (almeno 12)<input type="password" name="vpn_pw"></label>
 <label><input type="checkbox" name="docker" checked> App pronte (Docker)</label>
 <label>Password del pannello (almeno 12; vuota per tenere quella attuale o crearla dopo)<input type="password" name="dash_pw"></label>
 <label><input type="checkbox" name="tos" required> Accetto: uso PiBox solo su reti e apparecchi miei o con il permesso del proprietario. Nessuna garanzia.</label>
@@ -53,7 +60,7 @@ class H(BaseHTTPRequestHandler):
             p = f"{W}/p.json"
             return self.send(open(p).read() if os.path.exists(p) else '{"p":0,"t":"Inizio"}', "application/json")
         started = os.path.exists(f"{W}/started")
-        self.send(STYLE + (PROGRESS if started else FORM.replace("{msg}", "")))
+        self.send(STYLE + (PROGRESS if started else FORM.replace("{ip}", IP).replace("{msg}", "")))
 
     def do_POST(self):
         global tries
@@ -63,10 +70,10 @@ class H(BaseHTTPRequestHandler):
             return self.send(STYLE + "<p>Non disponibile. Rilancia l'installer.</p>", status=403)
         if not secrets.compare_digest(f.get("code", "").encode(), CODE.encode()):
             tries += 1
-            return self.send(STYLE + FORM.replace("{msg}", "Codice errato."))
+            return self.send(STYLE + FORM.replace("{ip}", IP).replace("{msg}", "Codice errato."))
         error = check(f)
         if error:
-            return self.send(STYLE + FORM.replace("{msg}", error))
+            return self.send(STYLE + FORM.replace("{ip}", IP).replace("{msg}", error))
         a = {k: f.get(k, "") for k in ("ssid", "wifi_pw", "vpn_host", "vpn_pw")}
         a["modules"] = " ".join(m for m in ("rete", "vpn", "docker") if m in f)
         if f.get("dash_pw"):
