@@ -12,10 +12,10 @@ W=/run/pibox-progress; mkdir -p $W
 cat >$W/index.html <<'EOF'
 <!doctype html><meta charset="utf-8"><title>PiBox</title><body style="font:2rem system-ui;background:#1b1358;color:#fff;text-align:center;padding-top:20vh">
 <h1>PI BOX</h1><progress id="b" max="100" style="width:80%;height:2rem"></progress><p id="t">Loading...</p>
-<script>setInterval(async()=>{const d=await(await fetch("p.json",{cache:"no-store"})).json();b.value=d.p;t.textContent=d.p+"% "+d.t},1000)</script>
+<script>setInterval(async()=>{const d=await(await fetch("p.json",{cache:"no-store"})).json();b.value=d.p;t.textContent=d.p+"% "+d.t;if(d.p>=100)setTimeout(()=>location.href="https://"+location.hostname,3000)},1000)</script>
 EOF
-systemd-run --quiet --collect --unit=pibox-progress python3 -m http.server 8081 --directory $W >>"$LOG" 2>&1 || true
-echo "Avanzamento nel browser: http://$(hostname -I | awk '{print $1}'):8081"; sleep 5
+systemd-run --quiet --collect --unit=pibox-progress python3 -m http.server 8833 --directory $W >>"$LOG" 2>&1 || true
+echo "Avanzamento nel browser: http://$(hostname -I | awk '{print $1}'):8833"; sleep 5
 step(){ printf '{"p":%d,"t":"%s"}' "$1" "$2" >$W/p.json; draw "$@"; draw "$@" 2>/dev/null >/dev/tty1 || true; }
 for c in apt-get systemctl nmcli sysctl nginx raspi-config make-cadir; do
   eval "$c(){ command $c \"\$@\" >>\"\$LOG\" 2>&1; }"
@@ -58,6 +58,7 @@ if not old.get("password_hash"):
 json.dump(old,open(p,"w"))
 PY
 chown pibox-web:pibox-web /var/lib/pibox/data.json; chmod 600 /var/lib/pibox/data.json
+chown -R pibox-web:pibox-web /var/lib/pibox
 has(){ python3 -c 'import json,sys;sys.exit(sys.argv[1] not in json.load(open("/var/lib/pibox/data.json"))["modules"])' "$1"; }
 
 step 5 "Preparo il necessario"
@@ -192,17 +193,6 @@ if has web; then
   install -d /var/www/pibox
   [[ -f /var/www/pibox/index.html ]] || echo '<!doctype html><meta charset="utf-8"><h1>Il tuo sito PiBox</h1>' >/var/www/pibox/index.html
   find /var/www/pibox -type f -name '*.gz' -delete
-  cat >/etc/nginx/sites-available/pibox-web <<'EOF'
-server {
-  listen 80 default_server;
-  root /var/www/pibox;
-  server_tokens off;
-  gzip on; gzip_types text/css application/javascript;
-  add_header X-Content-Type-Options nosniff;
-  add_header Content-Security-Policy "default-src 'self' 'unsafe-inline' data:";
-}
-EOF
-  ln -s ../sites-available/pibox-web /etc/nginx/sites-enabled/
 fi
 
 step 65 "Preparo il pannello di controllo"
@@ -240,21 +230,28 @@ WantedBy=multi-user.target
 EOF
   cat >/etc/nginx/sites-available/pibox-dash <<'EOF'
 server {
-  listen 8443 ssl;
-  listen 443 ssl;
-  client_max_body_size 2m;
+  listen 80 default_server;
+  return 301 https://$host$request_uri;
+}
+server {
+  listen 443 ssl default_server;
   ssl_certificate /etc/pibox/tls.crt;
   ssl_certificate_key /etc/pibox/tls.key;
+  server_tokens off;
+  client_max_body_size 2m;
   location / { proxy_pass http://127.0.0.1:5000; proxy_set_header Host $http_host; proxy_set_header X-Real-IP $remote_addr; }
+  location = /sito { return 301 /sito/; }
+  location /sito/ {
+    alias /var/www/pibox/;
+    index index.html;
+    # il sito è isolato: non può usare il tuo accesso alla dashboard
+    add_header Content-Security-Policy "sandbox allow-scripts allow-forms";
+  }
 }
 EOF
   ln -s ../sites-available/pibox-dash /etc/nginx/sites-enabled/
-  # Scrivendo solo l'IP si arriva alla dashboard in https; il sito passa su 8080
-  if has web; then sed -i 's/listen 80 default_server;/listen 8080;/' /etc/nginx/sites-available/pibox-web; fi
-  printf 'server {\n  listen 82;\n  return 301 https://$host/tos;\n}\nserver {\n  listen 80 default_server;\n  return 301 https://$host$request_uri;\n}\n' >/etc/nginx/sites-available/pibox-redirect
-  ln -s ../sites-available/pibox-redirect /etc/nginx/sites-enabled/
   systemctl daemon-reload; systemctl enable pibox-web; systemctl restart pibox-web
-  echo "Dashboard: https://$(hostname -I | awk '{print $1}'):8443"
+  echo "Dashboard: https://$(hostname -I | awk '{print $1}')"
 fi
 step 75 "Docker"
 if has docker; then

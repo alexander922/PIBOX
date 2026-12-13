@@ -78,7 +78,7 @@ button{{background:#7ed6fc;border:0;border-radius:.5rem;padding:.5rem 1rem;font:
 a{{color:#7ed6fc}}.c,form.p{{border:1px solid #7ed6fc66;border-radius:1rem;padding:1rem;margin:.6rem 0}}
 .c{{display:flex;justify-content:space-between;align-items:center}}button{{background:#7ed6fc;border:0;border-radius:.5rem;padding:.5rem 1rem;font:inherit}}</style>
 <a href="/">← Dashboard</a><h1>Il mio sito</h1><p role="alert">{escape(msg)}</p>
-<p>Indirizzo del sito: <a href="http://{host}:8080">http://{host}:8080</a></p>
+<p>Indirizzo del sito: <a href="https://{host}/sito/" target="_blank">https://{host}/sito/</a></p>
 <form class="p" method="post" action="/site/upload" enctype="multipart/form-data">{csrf}
 <p>Scegli pagine e immagini. La pagina principale si chiama index.html. Nomi senza spazi, massimo 2 MB in tutto.</p>
 <input type="file" name="file" multiple required> <button>Carica</button></form>{rows or "<p>Nessun file.</p>"}"""

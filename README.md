@@ -18,11 +18,11 @@ di configurazione. Non caricare mai `pibox.json`, backup o file `.ovpn`.
 
 ## Configurazione iniziale
 Web, dashboard e schermo HDMI sono sempre installati. Al primo avvio apri `https://IP-DEL-PI`,
-inserisci il codice mostrato su HDMI o nel terminale e crea la password. Il sito è sulla porta 8080.
+inserisci il codice mostrato su HDMI o nel terminale e crea la password. Il sito è su https://IP-DEL-PI/sito/. Durante l'installazione l'avanzamento è su http://IP-DEL-PI:8833.
 
 ## Limiti
 - La dashboard usa un certificato autofirmato: il browser mostrerà un avviso.
-- Non inoltrare le porte 8443 o 80 sul router se non ti serve davvero.
+- Non inoltrare le porte 443 o 80 sul router se non ti serve davvero.
 - Il blocco pubblicità ha solo pochi domini iniziali. Aggiungine altri in
   `/etc/NetworkManager/dnsmasq-shared.d/pibox.conf`. Non elimina le pubblicità di YouTube.
 - Il blocco YouTube si aggira con VPN o DNS cifrato e può toccare altri servizi Google.
@@ -32,7 +32,7 @@ inserisci il codice mostrato su HDMI o nel terminale e crea la password. Il sito
 ## Docker
 Il modulo `docker` installa Docker e Compose. Usa `sudo docker`: aggiungere un utente
 al gruppo `docker` equivale a dargli i permessi di root.
-Le porte 80, 8443 e 5000 possono essere già usate da PiBox. Le porte pubblicate dai
+Le porte 80, 443 e 5000 possono essere già usate da PiBox. Le porte pubblicate dai
 container sono raggiungibili dalla rete: per limitarle usa `-p 127.0.0.1:PORTA:PORTA`.
 
 ## Comandi su Raspberry Pi OS Lite
@@ -45,7 +45,7 @@ sudo bash install.sh
 Senza file di configurazione, l'installer chiede tutto nel terminale.
 
 ## Schermo HDMI
-Il modulo `hdmi` mostra sul monitor la stessa dashboard di `https://IP-DEL-PI:8443`.
+Il modulo `hdmi` mostra sul monitor la stessa dashboard di `https://IP-DEL-PI`.
 Serve una tastiera per inserire la password. Le modifiche compaiono sull'altro schermo
 in pochi secondi. La prima installazione si fa ancora dal terminale.
 

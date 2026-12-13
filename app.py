@@ -20,11 +20,11 @@ def save(d):
         json.dump(d, f)
 
 def neighbors():
-    out = subprocess.run(["ip", "-4", "neigh"], capture_output=True, text=True).stdout
+    out = output("ip", "-4", "neigh")
     return {m[1].lower(): m[0] for m in re.findall(r"^(\S+) .*lladdr (\S+)", out, re.M)}
 
 def scan():
-    out = subprocess.run(["ip", "-4", "-o", "addr"], capture_output=True, text=True).stdout
+    out = output("ip", "-4", "-o", "addr")
     nets = re.findall(r"(?:eth0|wlan\d)\s+inet (\d+\.\d+\.\d+)\.", out)
     ping = lambda ip: subprocess.run(["ping", "-c1", "-W1", ip], capture_output=True)
     with ThreadPoolExecutor(64) as pool:
@@ -134,7 +134,10 @@ setInterval(async () => {
 </script>"""
 
 def output(*cmd):
-    return (subprocess.run(list(cmd), capture_output=True, text=True).stdout or "").strip()
+    try:
+        return (subprocess.run(list(cmd), capture_output=True, text=True, timeout=20).stdout or "").strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
 
 def cards():
     found = []
