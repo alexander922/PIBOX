@@ -32,9 +32,7 @@ def register(app, load, save, lock, datafile):
             f'<form method="post" action="/store/delete">{csrf}<button name="id" value="{i}">Rimuovi</button></form></div>'
             for i, n in d.get("apps", {}).items() if os.path.exists(f"{apps}/{i}.html") or i in d.get("remote", []))
         return f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>App store</title>
-<style>body{{font:1.1rem system-ui;color:#fff;background:#10142b;max-width:50rem;margin:auto;padding:1rem}}
-a{{color:#7ed6fc}}.c,form.p{{border:1px solid #2e3560;border-radius:6px;padding:1rem;margin:.6rem 0}}
-button{{background:#7ed6fc;border:0;border-radius:.5rem;padding:.5rem 1rem;font:inherit;margin:.3rem 0}}input{{display:block;margin:.4rem 0}}</style>
+<style>body{{font:1rem/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#0d1030;color:#f4f5ff;max-width:46rem;margin:auto;padding:2rem 1rem;color-scheme:dark}}h1{{letter-spacing:-.02em}}h2{{font-size:1.05rem}}p{{color:#a9aed6}}a{{color:#7ed6fc}}.c,form.p,form{{margin:.5rem 0}}.c,form.p{{background:#161a44;border:1px solid #2a2f66;border-radius:10px;padding:1.25rem}}button{{background:#7ed6fc;color:#0d1030;border:0;border-radius:8px;padding:.6rem 1.1rem;font:inherit;font-weight:650;cursor:pointer;margin:.25rem 0}}input:not([type=checkbox]):not([type=file]){{display:block;box-sizing:border-box;width:100%;padding:.65rem;margin:.4rem 0;border:1px solid #2a2f66;border-radius:8px;background:#0d1030;color:inherit;font:inherit}}input[type=file]{{display:block;margin:.6rem 0}}label{{display:block;margin:.6rem 0}}progress{{width:100%;height:1rem;accent-color:#7ed6fc}}.c{{display:flex;gap:1rem;justify-content:space-between;align-items:center}}</style>
 <a href="/">← Dashboard</a><h1>App store</h1><p role="alert">{escape(msg)}</p>{rows or "<p>Nessuna app.</p>"}
 <form class="p" method="post" action="/store/publish" enctype="multipart/form-data">{csrf}<h2>Pubblica un'app</h2>
 <p>Scegli un file di pagina web (.html) piccolo, massimo 200 KB. L'app resta isolata. Puoi pubblicarne una al giorno.</p>
@@ -159,9 +157,7 @@ button{{background:#7ed6fc;border:0;border-radius:.5rem;padding:.5rem 1rem;font:
         rows = "".join(f'<div class="c">{n} <form method="post" action="/site/delete">{csrf}<button name="name" value="{n}">Elimina</button></form></div>' for n in files)
         host = escape(request.host.split(":")[0])
         return f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Il mio sito</title>
-<style>body{{font:1.1rem system-ui;color:#fff;background:#10142b;max-width:50rem;margin:auto;padding:1rem}}
-a{{color:#7ed6fc}}.c,form.p{{border:1px solid #2e3560;border-radius:6px;padding:1rem;margin:.6rem 0}}
-.c{{display:flex;justify-content:space-between;align-items:center}}button{{background:#7ed6fc;border:0;border-radius:.5rem;padding:.5rem 1rem;font:inherit}}</style>
+<style>body{{font:1rem/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#0d1030;color:#f4f5ff;max-width:46rem;margin:auto;padding:2rem 1rem;color-scheme:dark}}h1{{letter-spacing:-.02em}}h2{{font-size:1.05rem}}p{{color:#a9aed6}}a{{color:#7ed6fc}}.c,form.p,form{{margin:.5rem 0}}.c,form.p{{background:#161a44;border:1px solid #2a2f66;border-radius:10px;padding:1.25rem}}button{{background:#7ed6fc;color:#0d1030;border:0;border-radius:8px;padding:.6rem 1.1rem;font:inherit;font-weight:650;cursor:pointer;margin:.25rem 0}}input:not([type=checkbox]):not([type=file]){{display:block;box-sizing:border-box;width:100%;padding:.65rem;margin:.4rem 0;border:1px solid #2a2f66;border-radius:8px;background:#0d1030;color:inherit;font:inherit}}input[type=file]{{display:block;margin:.6rem 0}}label{{display:block;margin:.6rem 0}}progress{{width:100%;height:1rem;accent-color:#7ed6fc}}.c{{display:flex;gap:1rem;justify-content:space-between;align-items:center}}</style>
 <a href="/">← Dashboard</a><h1>Il mio sito</h1><p role="alert">{escape(msg)}</p>
 <p>Indirizzo del sito: <a href="https://{host}/sito/" target="_blank">https://{host}/sito/</a></p>
 <form class="p" method="post" action="/site/upload" enctype="multipart/form-data">{csrf}

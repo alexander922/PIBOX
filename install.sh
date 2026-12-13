@@ -2,6 +2,10 @@
 # PiBox - uso: sudo ./install.sh [pibox.json o backup]
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Esegui con sudo"; exit 1; }
+# controlli prima di iniziare, per non fermarsi a metà
+(( $(df --output=avail -k / | tail -n 1) > 3000000 )) || { echo "Servono almeno 3 GB liberi sulla scheda."; exit 1; }
+getent hosts deb.debian.org >/dev/null || { echo "Il Pi non è collegato a internet. Controlla cavo o Wi-Fi."; exit 1; }
+dpkg --configure -a >/dev/null 2>&1 || true
 cd "$(dirname "$(readlink -f "$0")")"
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 LOG=/var/log/pibox-install.log; : >"$LOG"; chmod 600 "$LOG"
@@ -22,7 +26,7 @@ for c in apt-get systemctl nmcli sysctl nginx raspi-config make-cadir; do
   eval "$c(){ command $c \"\$@\" >>\"\$LOG\" 2>&1; }"
 done
 # se un'altra installazione è in corso, aspetta fino a 15 minuti invece di fermarsi
-apt-get(){ command apt-get -o DPkg::Lock::Timeout=900 "$@" >>"$LOG" 2>&1; }
+apt-get(){ command apt-get -o DPkg::Lock::Timeout=900 -o Acquire::Retries=5 "$@" >>"$LOG" 2>&1; }
 set -E
 trap 'printf "{\\"p\\":-1,\\"t\\":\\"Errore: guarda il terminale\\"}" >/run/pibox-progress/p.json 2>/dev/null; echo; echo "Errore. Ultime righe di $LOG:"; tail -n 20 "$LOG"' ERR
 [[ ${1:-} == --nuovo ]] && NUOVO=1 || NUOVO=
@@ -295,9 +299,12 @@ step 85 "Accendo tutto"
 nginx -t
 systemctl restart nginx
 
-step 90 "Schermo HDMI"
+step 90 "Scarico il browser per lo schermo: può volerci più di 10 minuti"
 if has hdmi && has dashboard; then
-  apt-get install -y cage chromium
+  apt-get install -y -o APT::Status-Fd=3 cage chromium 3> >(while IFS=: read -r kind _ pct _; do
+      pct=${pct%%.*}; [[ $pct =~ ^[0-9]+$ ]] || continue
+      if [[ $kind == dlstatus ]]; then step $((90 + pct / 25)) "Scarico il browser: $pct%"; else step $((94 + pct / 20)) "Installo il browser: $pct%"; fi
+    done)
   id pikiosk &>/dev/null || useradd -m -G video,render,input pikiosk
   printf '%s\n' "auth required pam_unix.so nullok" "account required pam_unix.so" \
     "session required pam_unix.so" "session required pam_systemd.so" >/etc/pam.d/cage
@@ -320,7 +327,7 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 EOF
-  systemctl daemon-reload; systemctl enable pibox-hdmi; systemctl restart pibox-hdmi
+  systemctl daemon-reload; systemctl enable pibox-hdmi
 fi
 # Aspetto da apparecchio: avvio e accesso SSH su sfondo nero
 : >/etc/motd
@@ -337,4 +344,6 @@ systemd-run --quiet --collect --on-active=120 /usr/bin/systemctl stop pibox-prog
 IP=$(hostname -I | awk '{print $1}')
 echo "   Completa la configurazione: https://$IP"
 python3 -c 'import json;d=json.load(open("/var/lib/pibox/data.json"));c=d.get("setup_code");c and print("   Codice di configurazione:",c)'
+# lo schermo parte per ultimo e senza attese: se ha problemi, l'installazione è già completa
+if has hdmi; then systemctl restart --no-block pibox-hdmi || echo "Lo schermo partirà al riavvio."; fi
 

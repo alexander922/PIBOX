@@ -18,9 +18,7 @@ try:
 except OSError:
     TERMS = ""
 STYLE = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PI BOX</title>
-<style>body{font:1.1rem system-ui;color:#fff;background:#10142b;max-width:32rem;margin:auto;padding:1rem;text-align:center}
-form{text-align:left}label{display:block;margin:.8rem 0}input:not([type=checkbox]){display:block;width:100%;box-sizing:border-box;padding:.6rem;font:inherit}
-button{background:#7ed6fc;border:0;border-radius:.6rem;padding:.8rem;font:inherit;font-weight:700;width:100%}progress{width:100%;height:2rem}a{color:#7ed6fc}</style><h1>PI BOX</h1>"""
+<style>body{font:1rem/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#0d1030;color:#f4f5ff;max-width:46rem;margin:auto;padding:2rem 1rem;color-scheme:dark}h1{letter-spacing:-.02em}h2{font-size:1.05rem}p{color:#a9aed6}a{color:#7ed6fc}.c,form.p,form{margin:.5rem 0}.c,form.p{background:#161a44;border:1px solid #2a2f66;border-radius:10px;padding:1.25rem}button{background:#7ed6fc;color:#0d1030;border:0;border-radius:8px;padding:.6rem 1.1rem;font:inherit;font-weight:650;cursor:pointer;margin:.25rem 0}input:not([type=checkbox]):not([type=file]){display:block;box-sizing:border-box;width:100%;padding:.65rem;margin:.4rem 0;border:1px solid #2a2f66;border-radius:8px;background:#0d1030;color:inherit;font:inherit}input[type=file]{display:block;margin:.6rem 0}label{display:block;margin:.6rem 0}progress{width:100%;height:1rem;accent-color:#7ed6fc}body{text-align:center;max-width:34rem}form{text-align:left}button{width:100%}</style><h1>PI BOX</h1>"""
 FORM = """<p role="alert">{msg}</p><form method="post">
 <label>Codice mostrato nel terminale<input name="code" inputmode="numeric" required></label>
 <p>Cosa vuoi installare? Pannello, sito e schermo HDMI ci sono sempre.</p>

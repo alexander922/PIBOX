@@ -33,39 +33,73 @@ def scan():
 PAGE = """<!doctype html><html lang="it"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>PiBox</title>
 <style>
-:root{--bg:#10142b;--card:#181d3a;--line:#2e3560;--ink:#eef0f7;--dim:#a7adc9;--a:{{accent}};color-scheme:dark}
-*{box-sizing:border-box}html{font-size:clamp(15px,1.1vw,28px)}
-body{margin:0;font:1rem/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
-nav{position:sticky;top:0;z-index:5;display:flex;gap:.25rem;flex-wrap:wrap;padding:.5rem 1rem;background:var(--bg);border-bottom:1px solid var(--line);align-items:center}
-nav b{margin-right:1rem}main{max-width:64rem;margin:auto;padding:1.5rem 1rem}
-h1{font-size:2rem;margin:0 0 1rem}h2{font-size:1.1rem;margin:0 0 .5rem}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:.75rem;margin-bottom:1rem}
-.d{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1rem;margin-bottom:.75rem}.grid .d{margin:0}
-.big{font-size:1.1rem;font-weight:700}p,small{color:var(--dim)}.on{color:#6fd99b}.off{color:#ff9b9b}
-button,.go,summary{display:inline-block;font:inherit;font-weight:600;padding:.5rem .9rem;margin:.2rem .2rem .2rem 0;border:0;border-radius:6px;background:var(--a);color:#10142b;cursor:pointer;text-decoration:none;list-style:none}
-nav button{background:none;color:var(--dim);margin:0}nav button.sel{color:var(--ink);box-shadow:inset 0 -2px var(--a);border-radius:0}
-input:not([type=checkbox]):not([type=radio]):not([type=color]){font:inherit;width:100%;padding:.55rem;margin:.25rem 0;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:inherit}
-label{display:flex;align-items:center;gap:.6rem;margin:.4rem 0}input[type=checkbox],input[type=radio]{width:1.1rem;height:1.1rem;margin:0;accent-color:var(--a)}
-table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.45rem .6rem .45rem 0;border-bottom:1px solid var(--line)}
-pre{overflow:auto}.login{margin:10vh auto;width:min(92vw,22rem)}section{display:none}section.sel{display:block}
-:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+:root{--bg:#0d1030;--side:#0a0c26;--card:#161a44;--line:#2a2f66;--ink:#f4f5ff;--dim:#a9aed6;--a:{{accent}};--ok:#5ee6a8;--no:#ff8f8f;color-scheme:dark}
+*{box-sizing:border-box}html{font-size:clamp(15px,1.05vw,26px)}
+body{margin:0;font:1rem/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+nav{position:fixed;inset:0 auto 0 0;width:15rem;background:var(--side);border-right:1px solid var(--line);padding:1.25rem .75rem;display:flex;flex-direction:column;gap:.2rem;overflow:auto;z-index:5}
+.brand{display:flex;align-items:center;gap:.6rem;font-weight:800;font-size:1.35rem;letter-spacing:.04em;padding:0 .6rem 1.25rem}
+.brand svg{width:2rem;height:2rem;color:var(--a)}
+nav button{display:flex;align-items:center;gap:.75rem;width:100%;background:none;color:var(--dim);text-align:left;margin:0;padding:.65rem .75rem}
+nav button:hover{background:var(--card);color:var(--ink)}nav button.sel{background:var(--card);color:var(--ink);box-shadow:inset 3px 0 var(--a)}
+.i{width:1.25rem;height:1.25rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{margin-left:15rem;padding:2.25rem 2.5rem 4rem;max-width:76rem}
+h1{font-size:2.1rem;line-height:1.15;letter-spacing:-.02em;margin:0 0 1.5rem}h2{font-size:1.05rem;margin:0 0 .75rem}
+p,small{color:var(--dim);margin:.3rem 0 .75rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(19rem,1fr));gap:1rem;margin:0 0 1rem}
+.d{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1.25rem;margin-bottom:1rem}.grid .d{margin:0}
+.big{font-size:1.15rem;font-weight:700;margin-bottom:.25rem}
+.cols{display:grid;grid-template-columns:3fr 2fr;gap:1rem;align-items:start}
+.panel{list-style:none;margin:0;padding:0}.panel li{display:flex;align-items:center;gap:.9rem;padding:.8rem 0;border-top:1px solid var(--line)}
+.panel li:first-child{border:0}.panel em{margin-left:auto;font-style:normal;color:var(--dim)}
+.led{width:.7rem;height:.7rem;border-radius:50%;background:var(--line);flex:none}.led.y{background:var(--ok)}
+.num{font-size:2.4rem;font-weight:800;line-height:1.1}
+.quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.75rem;margin-top:1rem}
+.quick button{display:flex;flex-direction:column;align-items:flex-start;gap:.6rem;background:var(--card);border:1px solid var(--line);color:var(--ink);padding:1rem;margin:0}
+.quick button:hover{border-color:var(--a)}.quick .i{color:var(--a);width:1.6rem;height:1.6rem}
+button,.go,summary{display:inline-block;font:inherit;font-weight:650;padding:.6rem 1.1rem;margin:.25rem .35rem .25rem 0;border:1px solid transparent;border-radius:8px;background:var(--a);color:#0d1030;cursor:pointer;text-decoration:none;list-style:none}
+button[value=remove],button[value=logout],button[value=backup]{background:none;border-color:var(--line);color:var(--ink)}
+input:not([type=checkbox]):not([type=radio]):not([type=color]){display:block;font:inherit;width:100%;padding:.65rem .75rem;margin:.4rem 0;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:inherit}
+label{display:flex;align-items:center;gap:.65rem;margin:.55rem 0}input[type=checkbox],input[type=radio]{width:1.15rem;height:1.15rem;margin:0;flex:none;accent-color:var(--a)}
+table{width:100%;border-collapse:collapse}th{color:var(--dim);font-weight:500}td,th{text-align:left;padding:.6rem .75rem .6rem 0;border-bottom:1px solid var(--line)}
+pre{overflow:auto;background:var(--bg);border-radius:8px;padding:.75rem;font-size:.85rem}
+.on{color:var(--ok)}.off{color:var(--no)}[role=alert]{border-color:var(--a);color:var(--ink)}
+.login{margin:8vh auto;width:min(92vw,24rem);padding:2rem}.login .brand{display:flex;justify-content:center;padding:0 0 1.25rem;font-size:1.8rem}.login summary{display:block;text-align:center}.login form button{width:100%}details[open]>summary{display:none}.login svg[role=img]{max-width:16rem;display:block;margin:.75rem auto}
+section{display:none}section.sel{display:block}:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+@media(max-width:800px){nav{inset:auto 0 0 0;width:auto;flex-direction:row;border:0;border-top:1px solid var(--line);padding:.35rem;overflow-x:auto}
+.brand{display:none}nav .brand{display:none}nav button{flex-direction:column;gap:.2rem;font-size:.72rem;min-width:4.6rem;align-items:center;text-align:center;padding:.45rem}nav button.sel{box-shadow:inset 0 3px var(--a)}
+main{margin:0;padding:1.25rem 1rem 7rem}.cols{grid-template-columns:1fr}.grid{grid-template-columns:1fr}h1{font-size:1.6rem}}
 </style>
+{% macro ico(n) %}<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ {
+'home':'M4 11l8-7 8 7v9h-5v-6H9v6H4z','dev':'M3 5h13v10H3zM1 19h15M18 9h4v11h-4z','wifi':'M2 9c6-5 14-5 20 0M5.500 13c4-3 9-3 13 0M9 17c2-1.500 4-1.500 6 0M12 20.500v.100',
+'net':'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18','docker':'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+'run':'M7 4l13 8-13 8z','apps':'M12 4v16M4 12h16','set':'M4 7h16M4 17h16M9 4v6M15 14v6','store':'M4 9l2-5h12l2 5v11H4zM4 9h16','site':'M4 5h16v14H4zM4 9h16'}[n] }}"/></svg>{% endmacro %}
+{% macro brand() %}<div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="16" height="16" rx="3"/><path d="M12 8V3M20 8V3M12 29v-5M20 29v-5M8 12H3M8 20H3M29 12h-5M29 20h-5"/></svg>PI BOX</div>{% endmacro %}
 {% macro tk() %}<input type="hidden" name="csrf" value="{{csrf}}">{% endmacro %}
 {% if setup or not logged %}
-<div class="login d"><h1>PiBox</h1><details {{ "open" if msg or setup }}><summary>INIZIA</summary>{% if msg %}<p role="alert">{{msg}}</p>{% endif %}
+<div class="login d">{{brand()}}<details {{ "open" if msg or setup }}><summary>Inizia</summary>{% if msg %}<p role="alert">{{msg}}</p>{% endif %}
 {% if setup %}<form method="post" action="/setup">{{tk()}}<p>Benvenuto: crea la password.</p>
 {% if code %}<p>Codice: <strong>{{code}}</strong></p>{% endif %}
 <input name="code" placeholder="Codice di configurazione" required>
 <input type="password" name="password" minlength="12" placeholder="Nuova password (min 12)" required>{{cap|safe}}<input name="captcha" inputmode="numeric" autocomplete="off" placeholder="Scrivi i 5 numeri" required><label><input type="checkbox" name="tos" required> Accetto i <a href="/tos" style="color:var(--a)">termini</a></label><button>Sì, continua</button></form>
 {% else %}<form method="post" action="/login">{{tk()}}<input type="password" name="password" placeholder="Password" required>{{cap|safe}}<input name="captcha" inputmode="numeric" autocomplete="off" placeholder="Scrivi i 5 numeri" required><button>Accedi</button></form>{% endif %}</details></div>
 {% else %}
-<nav><b class="big">PiBox</b>
-<button data-t="home">Home</button><button data-t="dev">Dispositivi</button><button data-t="wifi">Wi-Fi</button><button data-t="net">Connessione</button><button data-t="docker">App pronte</button><button data-t="run">Apri app</button><button data-t="apps">Extra</button><button data-t="set">Impostazioni</button><button onclick="location='/store'">Le mie app</button><button onclick="location='/site'">Il mio sito</button></nav>
+<nav>{{brand()}}
+<button data-t="home">{{ico('home')}}<span>Home</span></button>
+<button data-t="dev">{{ico('dev')}}<span>Dispositivi</span></button>
+<button data-t="wifi">{{ico('wifi')}}<span>Wi-Fi</span></button>
+<button data-t="net">{{ico('net')}}<span>Connessione</span></button>
+<button data-t="docker">{{ico('docker')}}<span>App pronte</span></button>
+<button data-t="run">{{ico('run')}}<span>Apri app</span></button>
+<button data-t="apps">{{ico('apps')}}<span>Extra</span></button>
+<button data-t="set">{{ico('set')}}<span>Impostazioni</span></button>
+<button onclick="location='/store'">{{ico('store')}}<span>Le mie app</span></button>
+<button onclick="location='/site'">{{ico('site')}}<span>Il mio sito</span></button></nav>
 <main>{% if msg %}<p class="d" role="alert">{{msg}}</p>{% endif %}
-<section id="home"><h1>Come va il tuo PiBox</h1><div class="grid tiles">
-{% for t, n in [("dev","Dispositivi"),("wifi","Wi-Fi"),("net","Connessione"),("docker","App pronte")] %}<button onclick="document.querySelector('nav [data-t={{t}}]').click()">{{n}}</button>{% endfor %}</div><div class="grid">
-{% for n, ok in svc.items() %}<div class="d">{{n}}<div class="big {{ 'on' if ok else 'off' }}">{{ '● Attivo' if ok else '● Spento' }}</div></div>{% endfor %}</div>
-<form method="post" action="/action">{{tk()}}<button name="do" value="test">Controlla internet</button></form></section>
+<section id="home"><h1>{% set off = svc.values()|reject("equalto", true)|list|length %}{{ "Tutto acceso" if off == 0 else "Qualche servizio è spento" }}</h1>
+<div class="cols"><div class="d"><h2>Servizi</h2><ul class="panel">{% for n, ok in svc.items() %}<li><span class="led {{ 'y' if ok }}"></span>{{n}}<em>{{ 'attivo' if ok else 'spento' }}</em></li>{% endfor %}</ul></div>
+<div><div class="d"><h2>Spazio libero</h2><div class="num">{{free}} GB</div></div>
+<div class="d"><h2>Dispositivi visti</h2><div class="num">{{macs|length}}</div><form method="post" action="/action">{{tk()}}<button name="do" value="test">Controlla internet</button></form></div></div></div>
+<div class="quick">{% for k, n in [("dev","Gestisci i dispositivi"),("wifi","Configura il Wi-Fi"),("net","Scegli la connessione"),("docker","Installa un'app")] %}<button onclick="document.querySelector('nav [data-t={{k}}]').click()">{{ico(k)}}{{n}}</button>{% endfor %}</div></section>
 <section id="dev"><h1>Dispositivi</h1>
 <form method="post" action="/action">{{tk()}}<button name="do" value="scan">Cerca telefoni e computer</button></form>
 <div class="grid">{% for mac in macs %}{% set d = data.devices.get(mac, {}) %}
@@ -218,13 +252,13 @@ def captcha():
     captchas.pop(session.get("cap"), None)
     session["cap"] = secrets.token_hex(8)
     captchas[session["cap"]] = code
-    j = lambda: r.uniform(-2, 2)
+    j = lambda: r.uniform(-.7, .7)
     lines = [(x + i * 30 + j(), y + 6 + j(), u + i * 30 + j(), v + 6 + j())
              for i, n in enumerate(code) for x, y, u, v in (SEG[s] for s in DIGITS[int(n)])]
-    lines += [(r.uniform(0, 150), r.uniform(0, 46), r.uniform(0, 150), r.uniform(0, 46)) for _ in range(5)]
+    noise = "".join(f"M{r.uniform(0, 150):.0f} {r.uniform(0, 46):.0f}h{r.uniform(8, 20):.0f}" for _ in range(6))
     r.shuffle(lines)
     path = "".join(f"M{a:.1f} {b:.1f}L{c:.1f} {d:.1f}" for a, b, c, d in lines)
-    return f'<svg viewBox="0 0 150 46" width="100%" role="img" aria-label="Codice di verifica"><path d="{path}" stroke="#7ed6fc" stroke-width="2" fill="none"/></svg>'
+    return f'<svg viewBox="0 0 150 46" width="100%" role="img" aria-label="Codice di verifica"><path d="{path}" stroke="#7ed6fc" stroke-width="2" fill="none"/><path data-noise d="{noise}" stroke="#2a2f66" stroke-width="1"/></svg>'
 
 def human():
     code = captchas.pop(session.get("cap"), None)  # vale una volta sola
