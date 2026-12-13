@@ -199,7 +199,7 @@ server {
   server_tokens off;
   gzip on; gzip_types text/css application/javascript;
   add_header X-Content-Type-Options nosniff;
-  add_header Content-Security-Policy "default-src 'self'";
+  add_header Content-Security-Policy "default-src 'self' 'unsafe-inline' data:";
 }
 EOF
   ln -s ../sites-available/pibox-web /etc/nginx/sites-enabled/
@@ -211,6 +211,7 @@ if has dashboard; then
   apt-get install -y python3-flask gunicorn
   install -d /opt/pibox; install -m 644 app.py store.py /opt/pibox/
   install -m 755 pibox-app /usr/local/sbin/pibox-app
+  install -m 755 pibox-docker /usr/local/sbin/pibox-docker
   apt-get install -y --no-upgrade curl network-manager
   install -m 755 pibox-uplink /usr/local/sbin/pibox-uplink
   printf '[Service]\nType=oneshot\nExecStart=/usr/local/sbin/pibox-uplink\n' >/etc/systemd/system/pibox-uplink.service
@@ -223,6 +224,10 @@ if has dashboard; then
   for a in fail2ban unattended-upgrades vnstat wifi-repair uplink docker; do
     echo "pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-app $a" >>/etc/sudoers.d/pibox
   done
+  echo "pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-docker status" >>/etc/sudoers.d/pibox
+  for a in kuma jellyfin home; do for c in install remove; do
+    echo "pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-docker $c $a" >>/etc/sudoers.d/pibox
+  done; done
   chmod 440 /etc/sudoers.d/pibox
   cat >/etc/systemd/system/pibox-web.service <<'EOF'
 [Service]

@@ -48,3 +48,8 @@ Senza file di configurazione, l'installer chiede tutto nel terminale.
 Il modulo `hdmi` mostra sul monitor la stessa dashboard di `https://IP-DEL-PI:8443`.
 Serve una tastiera per inserire la password. Le modifiche compaiono sull'altro schermo
 in pochi secondi. La prima installazione si fa ancora dal terminale.
+
+## App pronte (Docker)
+Nella pagina "App pronte": Uptime Kuma (porta 3001), Jellyfin (8096, film in /srv/media) e Home Assistant (8123).
+Serve Docker (pagina "Extra"). Appena installi un'app, apri subito la pagina e crea il tuo account.
+"Rimuovi" toglie l'app ma conserva i suoi dati.

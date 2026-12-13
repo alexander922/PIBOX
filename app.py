@@ -54,6 +54,10 @@ body::after{content:"";position:fixed;right:0;bottom:0;width:35vmin;height:35vmi
 #load{position:fixed;inset:0;z-index:9;display:flex;gap:1rem;align-items:center;justify-content:center;background:#1b1358;font-size:2rem;font-weight:800;animation:via .3s 1s forwards}
 #load i{width:3rem;height:3rem;border:.5rem solid #7ed6fc44;border-top-color:#7ed6fc;border-radius:50%;animation:gira 1s linear infinite}
 @keyframes gira{to{transform:rotate(1turn)}}@keyframes via{to{opacity:0;visibility:hidden}}
+body{display:block}nav{position:sticky;top:0;z-index:5;width:auto;flex-direction:row;flex-wrap:wrap;justify-content:center;background:#0d0a33ee;border-bottom:2px solid #7ed6fc}
+main{margin:auto}nav button{border-radius:2rem}.d{border-radius:1.4rem;box-shadow:0 8px 24px #0004}
+.go{display:inline-block;background:var(--a);color:#0b1650;border-radius:.7rem;padding:.6rem 1rem;font-weight:700;text-decoration:none}
+.tiles button{font-size:1.2rem;padding:2rem 1rem;background:var(--card);color:#fff;border:1px solid #7ed6fc77;border-radius:1.4rem}
 </style>
 {% macro tk() %}<input type="hidden" name="csrf" value="{{csrf}}">{% endmacro %}
 {% if setup or not logged %}
@@ -65,9 +69,10 @@ body::after{content:"";position:fixed;right:0;bottom:0;width:35vmin;height:35vmi
 {% else %}<form method="post" action="/login">{{tk()}}<input type="password" name="password" placeholder="Password" required>{{cap|safe}}<input name="captcha" inputmode="numeric" autocomplete="off" placeholder="Scrivi i 5 numeri" required><button>Accedi</button></form>{% endif %}</details></div>
 {% else %}
 <nav><b class="big">PiBox</b>
-<button data-t="home">🏠 Home</button><button data-t="dev">📱 Dispositivi</button><button data-t="wifi">📶 Wi-Fi</button><button data-t="net">🌐 Connessione</button><button data-t="apps">🧩 App</button><button data-t="set">⚙️ Impostazioni</button><button onclick="location='/store'">🛒 App store</button></nav>
+<button data-t="home">🏠 Home</button><button data-t="dev">📱 Dispositivi</button><button data-t="wifi">📶 Wi-Fi</button><button data-t="net">🌐 Connessione</button><button data-t="docker">🐳 App pronte</button><button data-t="apps">🧩 Extra</button><button data-t="set">⚙️ Impostazioni</button><button onclick="location='/store'">🛒 Le mie app</button><button onclick="location='/site'">🌍 Il mio sito</button></nav>
 <main>{% if msg %}<p class="d" role="alert">{{msg}}</p>{% endif %}
-<section id="home"><h1>Come va il tuo PiBox</h1><div class="grid">
+<section id="home"><h1>Come va il tuo PiBox</h1><div class="grid tiles">
+{% for t, n in [("dev","📱 Dispositivi"),("wifi","📶 Wi-Fi"),("net","🌐 Connessione"),("docker","🐳 App pronte")] %}<button onclick="document.querySelector('nav [data-t={{t}}]').click()">{{n}}</button>{% endfor %}</div><div class="grid">
 {% for n, ok in svc.items() %}<div class="d">{{n}}<div class="big {{ 'on' if ok else 'off' }}">{{ '● Attivo' if ok else '● Spento' }}</div></div>{% endfor %}</div>
 <form method="post" action="/action">{{tk()}}<button name="do" value="test">Controlla internet</button></form></section>
 <section id="dev"><h1>Dispositivi</h1>
@@ -93,7 +98,15 @@ body::after{content:"";position:fixed;right:0;bottom:0;width:35vmin;height:35vmi
 <h2>Distribuisce il Wi-Fi</h2>
 {% for k, t in cards if k.startswith("wlan") %}<label><input type="radio" name="ap" value="{{k}}" {{ "checked" if data.get("ap", ap) == k }}> {{t}}</label>{% endfor %}
 <button>Applica</button></form></section>
-<section id="apps"><h1>App ufficiali</h1><form class="grid" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="app">
+<section id="docker"><h1>App pronte</h1><p>Scaricate con Docker dai loro autori. Appena aperte, crea subito il tuo account.</p><div class="grid">
+{% for k, icon, title, text, port in catalog %}{% set st = dk.get(k) %}
+<form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="docker"><input type="hidden" name="app" value="{{k}}">
+<div class="big">{{icon}} {{title}}</div><p>{{text}}</p>
+{% if not dk %}<p>Prima installa Docker dalla pagina Extra.</p>
+{% elif st == "attiva" %}<p class="on">● Attiva</p><a class="go" href="http://{{host}}:{{port}}" target="_blank">Apri</a> <button name="what" value="remove">Rimuovi</button>
+{% elif st == "installo" %}<p>⏳ Sto scaricando, ci vuole qualche minuto.</p><a class="go" href="/">Aggiorna</a>
+{% else %}{% if st == "errore" %}<p class="off">Non riuscita. Controlla internet e riprova.</p>{% endif %}<button name="what" value="install">Installa</button>{% endif %}</form>{% endfor %}</div></section>
+<section id="apps"><h1>Extra</h1><form class="grid" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="app">
 <div class="d">Blocca chi prova a indovinare la password<br><button name="app" value="fail2ban">Installa la protezione</button></div>
 <div class="d">Aggiornamenti automatici<br><button name="app" value="unattended-upgrades">Installa</button></div>
 <div class="d">App avanzate (Docker)<br><button name="app" value="docker">Installa Docker</button></div>
@@ -167,12 +180,22 @@ def human():
     code = captchas.pop(session.get("cap"), None)  # vale una volta sola
     return code is not None and request.form.get("captcha", "").strip() == code
 
+CATALOG = [("kuma", "📈", "Uptime Kuma", "Ti avvisa se un sito o un apparecchio smette di rispondere.", 3001),
+           ("jellyfin", "🎬", "Jellyfin", "I tuoi film e la tua musica, in casa.", 8096),
+           ("home", "💡", "Home Assistant", "Controlla luci e apparecchi smart.", 8123)]
+
+def docker_state():
+    try:
+        return json.loads(output("sudo", "/usr/local/sbin/pibox-docker", "status") or "{}")
+    except ValueError:
+        return {}
+
 def page(msg=""):
     d, ips = load(), neighbors()
     d.setdefault("devices", {})
     session.setdefault("csrf", secrets.token_hex(16))
     local = not request.headers.get("X-Real-IP")  # solo schermo HDMI / tunnel SSH
-    return render_template_string(PAGE, cap=captcha(), speed=speeds(), cards=cards(), ap=output("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap"), setup=not d["password_hash"],
+    return render_template_string(PAGE, catalog=CATALOG, dk=docker_state(), host=request.host.split(":")[0], cap=captcha(), speed=speeds(), cards=cards(), ap=output("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap"), setup=not d["password_hash"],
         svc={n: output("systemctl", "is-active", u) == "active" for n, u in
              (("Sito", "nginx"), ("Protezione", "pibox-net"), ("VPN", "openvpn-server@pibox"), ("App avanzate (Docker)", "docker"))},
         ssid=output("nmcli", "-g", "802-11-wireless.ssid", "connection", "show", "pibox-ap"),
@@ -265,6 +288,9 @@ def action():
             save(d)
             subprocess.run(["sudo", "/usr/local/sbin/pibox-app", "uplink"])
             return page("Sto applicando la scelta. Ricarica tra un minuto.")
+        elif do == "docker" and f.get("app") in [c[0] for c in CATALOG] and f.get("what") in ("install", "remove"):
+            code = subprocess.run(["sudo", "/usr/local/sbin/pibox-docker", f["what"], f["app"]]).returncode
+            return page("Qualcosa non ha funzionato. Riprova." if code else "Fatto. Se stai installando, attendi qualche minuto.")
         elif do == "test":
             code = subprocess.run(["ping", "-c3", "-W2", "1.1.1.1"], capture_output=True).returncode
             return page("PiBox non riesce a collegarsi a internet." if code else "Internet funziona.")
