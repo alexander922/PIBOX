@@ -1,0 +1,30 @@
+#!/bin/bash
+# SPERIMENTALE. Android (Waydroid) sullo schermo HDMI.  sudo pibox-android /percorso/app.apk  |  sudo pibox-android stop
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo "Usa sudo"; exit 1; }
+if [[ ${1:-} == stop ]]; then systemctl stop pibox-android; systemctl start pibox-hdmi; exit; fi
+APK=$(readlink -f "${1:?Indica il file .apk}"); [[ -f $APK ]] || { echo "File non trovato"; exit 1; }
+if ! command -v waydroid >/dev/null; then
+  apt-get update; apt-get install -y curl ca-certificates
+  curl -fsS https://repo.waydro.id | bash          # repository ufficiale di Waydroid
+  apt-get install -y waydroid cage
+fi
+C=/boot/firmware/cmdline.txt
+if ! grep -q 'psi=1' $C; then sed -i '1s/$/ psi=1/' $C; echo "Ora riavvia (sudo reboot) e rilancia questo comando."; exit; fi
+[[ -f /var/lib/waydroid/waydroid.cfg ]] || waydroid init
+systemctl enable --now waydroid-container
+id pikiosk &>/dev/null || useradd -m -G video,render,input pikiosk
+install -d /srv/android; install -m 644 "$APK" /srv/android/app.apk
+cat >/usr/local/bin/pibox-android-session <<'EOF'
+#!/bin/sh
+waydroid session start &
+until waydroid status | grep -q "Session:.*RUNNING"; do sleep 3; done
+sleep 20
+waydroid app install /srv/android/app.apk
+exec waydroid show-full-ui
+EOF
+chmod 755 /usr/local/bin/pibox-android-session
+sed -e 's#^ExecStart=.*#ExecStart=/usr/bin/cage -- /usr/local/bin/pibox-android-session#' -e 's/pibox-web.service/waydroid-container.service/' \
+  /etc/systemd/system/pibox-hdmi.service >/etc/systemd/system/pibox-android.service
+systemctl daemon-reload; systemctl stop pibox-hdmi; systemctl restart pibox-android
+echo "Guarda lo schermo HDMI. Per tornare al pannello: sudo pibox-android stop"

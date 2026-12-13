@@ -1,7 +1,16 @@
 """App store: app fatte da un solo file HTML, eseguite isolate. Più caricamento del sito."""
-import os, re, secrets, time
+import os, re, secrets, shutil, time, urllib.request
 from html import escape
 from flask import request, session, redirect, abort, Response
+
+GONE = ("Questa app non è disponibile. Possibili motivi: chi l'ha creata non ha più PiBox, "
+        "Supabase non risponde o è stato scollegato, non c'era più spazio, oppure l'app violava i termini.")
+
+def cloud(cfg, name, body=None):
+    req = urllib.request.Request(f"{cfg['url']}/storage/v1/object/{cfg['bucket']}/{name}", data=body,
+        headers={"Authorization": f"Bearer {cfg['key']}", "apikey": cfg["key"], "Content-Type": "text/html"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return r.read(200_001)
 
 def register(app, load, save, lock, datafile):
     apps = os.path.join(os.path.dirname(datafile), "apps")
@@ -21,7 +30,7 @@ def register(app, load, save, lock, datafile):
         rows = "".join(
             f'<div class="c"><b>{escape(n)}</b><br><a href="/apps/{i}">Apri</a>'
             f'<form method="post" action="/store/delete">{csrf}<button name="id" value="{i}">Rimuovi</button></form></div>'
-            for i, n in d.get("apps", {}).items() if os.path.exists(f"{apps}/{i}.html"))
+            for i, n in d.get("apps", {}).items() if os.path.exists(f"{apps}/{i}.html") or i in d.get("remote", []))
         return f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>App store</title>
 <style>body{{font:1.1rem system-ui;color:#fff;background:radial-gradient(#2357e8,#1b1358) fixed;max-width:50rem;margin:auto;padding:1rem}}
 a{{color:#7ed6fc}}.c,form.p{{border:1px solid #7ed6fc66;border-radius:1rem;padding:1rem;margin:.6rem 0}}
@@ -30,6 +39,9 @@ button{{background:#7ed6fc;border:0;border-radius:.5rem;padding:.5rem 1rem;font:
 <form class="p" method="post" action="/store/publish" enctype="multipart/form-data">{csrf}<h2>Pubblica un'app</h2>
 <p>Scegli un file di pagina web (.html) piccolo, massimo 200 KB. L'app resta isolata. Puoi pubblicarne una al giorno.</p>
 <input name="name" maxlength="30" placeholder="Nome" required><input type="file" name="file" accept=".html" required><button>Pubblica</button></form>
+<form class="p" method="post" action="/store/supabase">{csrf}<h2>Spazio extra: Supabase {"(collegato)" if d.get("supabase") else ""}</h2>
+<p>Usato solo se il Pi è pieno. Serve un bucket privato. Lascia vuoto per scollegare.</p>
+<input name="url" placeholder="https://xxxx.supabase.co"><input name="bucket" placeholder="Nome del bucket"><input name="key" type="password" placeholder="Chiave service_role"><button>Salva</button></form>
 <p><a href="/site">Gestisci il tuo sito</a></p>"""
 
     @app.post("/store/publish")
@@ -44,10 +56,33 @@ button{{background:#7ed6fc;border:0;border-radius:.5rem;padding:.5rem 1rem;font:
             if not name or not body or len(body) > 200_000 or not f.filename.lower().endswith(".html"):
                 return store("Serve un nome e un file .html fino a 200 KB.")
             i = secrets.token_hex(8)
-            with open(f"{apps}/{i}.html", "wb") as out:
-                out.write(body)
+            if shutil.disk_usage(apps).free > 500_000_000:
+                with open(f"{apps}/{i}.html", "wb") as out:
+                    out.write(body)
+            elif d.get("supabase"):
+                try:
+                    cloud(d["supabase"], f"{i}.html", body)
+                except (OSError, ValueError):
+                    return store("Non hai più spazio e Supabase non risponde.")
+                d.setdefault("remote", []).append(i)
+            else:
+                return store("Non hai più spazio. Libera spazio o collega Supabase qui sotto.")
             d.setdefault("apps", {})[i] = name
             d["last_publish"] = time.time()
+            save(d)
+        return redirect("/store")
+
+    @app.post("/store/supabase")
+    def supabase():
+        with lock:
+            d, f = check(), request.form
+            url, bucket, key = f.get("url", "").strip().rstrip("/"), f.get("bucket", "").strip(), f.get("key", "").strip()
+            if not url:
+                d.pop("supabase", None)
+            elif re.fullmatch(r"https://[a-z0-9-]+\.supabase\.co", url) and re.fullmatch(r"[\w-]+", bucket) and re.fullmatch(r"[\w.-]+", key):
+                d["supabase"] = {"url": url, "bucket": bucket, "key": key}
+            else:
+                return store("Controlla indirizzo, bucket e chiave.")
             save(d)
         return redirect("/store")
 
@@ -109,7 +144,14 @@ a{{color:#7ed6fc}}.c,form.p{{border:1px solid #7ed6fc66;border-radius:1rem;paddi
         d = check()
         if i not in d.get("apps", {}):
             abort(404)
-        with open(f"{apps}/{i}.html", "rb") as src:
-            r = Response(src.read(), mimetype="text/html")
+        try:
+            if i in d.get("remote", []):
+                body = cloud(d["supabase"], f"{i}.html")
+            else:
+                with open(f"{apps}/{i}.html", "rb") as src:
+                    body = src.read()
+        except (OSError, ValueError, KeyError):
+            return Response(GONE, 503, mimetype="text/plain; charset=utf-8")
+        r = Response(body, mimetype="text/html")
         r.headers["Content-Security-Policy"] = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:"
         return r

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Sceglie da quale scheda passa internet (gira come root)."""
-import json, subprocess
+import json, os, subprocess
 
 def out(*c):
     return subprocess.run(c, capture_output=True, text=True).stdout.strip()
@@ -16,7 +16,7 @@ def nm(*a):
     return subprocess.run(["nmcli", "--wait", "30", "connection", *a]).returncode == 0
 
 # inversione: la scheda del router diventa hotspot e viceversa, con la password già salvata
-if ap and want == busy and mode == ap and busy.startswith("wlan"):
+if ap and want == busy and mode == ap and os.path.isdir(f"/sys/class/net/{busy}/wireless"):
     prof = out("nmcli", "-g", "GENERAL.CONNECTION", "device", "show", busy)
     nm("down", "pibox-ap")
     nm("modify", prof, "connection.interface-name", ap, "802-11-wireless.mac-address", "")
@@ -27,7 +27,7 @@ if ap and want == busy and mode == ap and busy.startswith("wlan"):
         nm("modify", prof, "connection.interface-name", busy)
         nm("up", prof)
     nm("up", "pibox-ap")
-if ap and want.startswith("wlan") and want[4:].isdigit() and want not in (ap, busy):
+if ap and os.path.isdir(f"/sys/class/net/{os.path.basename(want)}/wireless") and want and want not in (ap, busy):
     subprocess.run(["nmcli", "connection", "modify", "pibox-ap", "connection.interface-name", want,
                     "802-11-wireless.band", "bg", "802-11-wireless.channel", "1"], check=True)
     subprocess.run(["nmcli", "connection", "up", "pibox-ap"])
@@ -35,7 +35,7 @@ if ap and want.startswith("wlan") and want[4:].isdigit() and want not in (ap, bu
         subprocess.run(["iptables", "-I", "DOCKER-USER", d, want, "-j", "ACCEPT"], capture_output=True)
     ap = want
 up = [l.split(":")[0] for l in out("nmcli", "-t", "-f", "DEVICE,STATE", "device").splitlines()
-      if l.endswith(":connected") and l.startswith(("eth", "wlan")) and l.split(":")[0] != ap]
+      if l.endswith(":connected") and os.path.exists(f"/sys/class/net/{l.split(':')[0]}/device") and l.split(":")[0] != ap]
 current = out("ip", "route", "show", "default").split()
 current = current[current.index("dev") + 1] if "dev" in current else ""
 speed, best = {}, mode

@@ -1,4 +1,4 @@
-import json, os, re, secrets, subprocess, time, threading
+import json, os, re, shutil, secrets, subprocess, time, threading
 from concurrent.futures import ThreadPoolExecutor
 from flask import Flask, request, session, redirect, abort, render_template_string, Response
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -25,7 +25,7 @@ def neighbors():
 
 def scan():
     out = output("ip", "-4", "-o", "addr")
-    nets = re.findall(r"(?:eth0|wlan\d)\s+inet (\d+\.\d+\.\d+)\.", out)
+    nets = re.findall("(?:" + "|".join(re.escape(c[0]) for c in cards()) + r")\s+inet (\d+\.\d+\.\d+)\.", out)
     ping = lambda ip: subprocess.run(["ping", "-c1", "-W1", ip], capture_output=True)
     with ThreadPoolExecutor(64) as pool:
         list(pool.map(ping, [f"{n}.{i}" for n in nets for i in range(1, 255)]))
@@ -94,11 +94,11 @@ main{margin:auto}nav button{border-radius:2rem}.d{border-radius:1.4rem;box-shado
 <p>In uso: <b>{{speed.attiva or "non ancora misurata"}}</b>{% for k, v in speed.get("mbit", {}).items() %} · {{k}}: {{v}} Mbit/s{% endfor %}</p>
 <h2>Prende internet</h2>
 <label><input type="radio" name="uplink" value="auto" {{ "checked" if data.get("uplink","auto") == "auto" }}> Automatica: sceglie la più veloce</label>
-{% for k, t in cards %}<label><input type="radio" name="uplink" value="{{k}}" {{ "checked" if data.get("uplink") == k }}> {{t}}</label>{% endfor %}
+{% for k, t, w in cards %}<label><input type="radio" name="uplink" value="{{k}}" {{ "checked" if data.get("uplink") == k }}> {{t}}</label>{% endfor %}
 <h2>Distribuisce il Wi-Fi</h2>
-{% for k, t in cards if k.startswith("wlan") %}<label><input type="radio" name="ap" value="{{k}}" {{ "checked" if data.get("ap", ap) == k }}> {{t}}</label>{% endfor %}
+{% for k, t, w in cards if w %}<label><input type="radio" name="ap" value="{{k}}" {{ "checked" if data.get("ap", ap) == k }}> {{t}}</label>{% endfor %}
 <button>Applica</button></form></section>
-<section id="docker"><h1>App pronte</h1><p>Scaricate con Docker dai loro autori. Appena aperte, crea subito il tuo account.</p><div class="grid">
+<section id="docker"><h1>App pronte</h1><p>Spazio libero: <b>{{free}} GB</b></p><p>Scaricate con Docker dai loro autori. Appena aperte, crea subito il tuo account.</p><div class="grid">
 {% for k, icon, title, text, port in catalog %}{% set st = dk.get(k) %}
 <form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="docker"><input type="hidden" name="app" value="{{k}}">
 <div class="big">{{icon}} {{title}}</div><p>{{text}}</p>
@@ -116,10 +116,10 @@ main{margin:auto}nav button{border-radius:2rem}.d{border-radius:1.4rem;box-shado
 <p><a class="go" id="full" target="_blank" hidden>A schermo intero</a></p>
 <iframe id="view" title="Anteprima app" hidden style="width:100%;height:70vh;border:2px solid #7ed6fc;border-radius:1rem;background:#fff"></iframe></section>
 <section id="apps"><h1>Extra</h1><form class="grid" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="app">
-<div class="d">Blocca chi prova a indovinare la password<br><button name="app" value="fail2ban">Installa la protezione</button></div>
-<div class="d">Aggiornamenti automatici<br><button name="app" value="unattended-upgrades">Installa</button></div>
+<div class="d">Blocca chi prova a indovinare la password<br>{% if ex.fail2ban %}<p class="on">● Attiva</p>{% else %}<button name="app" value="fail2ban">Installa la protezione</button>{% endif %}</div>
+<div class="d">Aggiornamenti automatici<br>{% if ex.auto %}<p class="on">● Attivi, ogni giorno</p>{% else %}<button name="app" value="unattended-upgrades">Attiva</button>{% endif %}</div>
 <div class="d">App avanzate (Docker)<br><button name="app" value="docker">Installa Docker</button></div>
-<div class="d">Quanta internet usi<br><button name="app" value="vnstat">Installa il contatore</button></div></form></section>
+<div class="d">Quanta internet usi<br>{% if ex.traffic %}<p class="on">{{ex.traffic}}</p>{% else %}<button name="app" value="vnstat">Installa il contatore</button><p><small>I dati compaiono dopo qualche minuto.</small></p>{% endif %}</div></form></section>
 <section id="set"><h1>Impostazioni</h1><form class="d" method="post" action="/action">{{tk()}}
 <input type="password" name="old" placeholder="Password attuale"><input type="password" name="new" minlength="12" placeholder="Nuova password">
 <button name="do" value="password">Cambia password</button>
@@ -157,10 +157,12 @@ def output(*cmd):
 def cards():
     found = []
     for i in sorted(os.listdir("/sys/class/net")):
-        if re.fullmatch(r"(eth|wlan)\d", i):
-            usb = "usb" in os.path.realpath(f"/sys/class/net/{i}/device")
-            kind = "Wi-Fi" if i.startswith("wlan") else "Cavo"
-            found.append((i, f"{kind} {'USB (antenna)' if usb and kind == 'Wi-Fi' else 'integrato'} ({i})"))
+        base = f"/sys/class/net/{i}"
+        if not os.path.exists(f"{base}/device"):
+            continue  # schede virtuali (VPN, Docker)
+        wifi = os.path.isdir(f"{base}/wireless")
+        usb = "usb" in os.path.realpath(f"{base}/device")
+        found.append((i, f"{'Wi-Fi' if wifi else 'Cavo'} {'USB' if usb else 'integrato'} ({i})", wifi))
     return found
 
 def speeds():
@@ -172,7 +174,8 @@ def speeds():
 
 @app.get("/tos")
 def tos():
-    return "<meta charset=utf-8><h1>Termini di PiBox</h1><p>Usa PiBox solo su reti e dispositivi che hai il permesso di gestire. È fornito senza garanzie.</p><a href=/>Torna</a>"
+    with open(os.path.join(app.root_path, "terms.html"), encoding="utf-8") as f:
+        return f.read()
 
 captchas = {}
 SEG = {"a": (2,2,18,2), "b": (18,2,18,18), "c": (18,18,18,34), "d": (2,34,18,34), "e": (2,18,2,34), "f": (2,2,2,18), "g": (2,18,18,18)}
@@ -211,12 +214,24 @@ def docker_state():
     except ValueError:
         return {}
 
+def extras():
+    try:
+        auto = 'Unattended-Upgrade "1"' in open("/etc/apt/apt.conf.d/20auto-upgrades").read()
+    except OSError:
+        auto = False
+    traffic = output("vnstat", "--oneline").split(";")
+    return {"fail2ban": output("systemctl", "is-active", "fail2ban") == "active", "auto": auto,
+            "traffic": f"oggi {traffic[5]}, mese {traffic[10]}" if len(traffic) > 10 else ""}
+
+def free_gb():
+    return shutil.disk_usage(os.path.dirname(DATA)).free / 1e9
+
 def page(msg=""):
     d, ips = load(), neighbors()
     d.setdefault("devices", {})
     session.setdefault("csrf", secrets.token_hex(16))
     local = not request.headers.get("X-Real-IP")  # solo schermo HDMI / tunnel SSH
-    return render_template_string(PAGE, catalog=CATALOG, dk=docker_state(), host=request.host.split(":")[0], cap=captcha(), speed=speeds(), cards=cards(), ap=output("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap"), setup=not d["password_hash"],
+    return render_template_string(PAGE, ex=extras(), free=round(free_gb(), 1), catalog=CATALOG, dk=docker_state(), host=request.host.split(":")[0], cap=captcha(), speed=speeds(), cards=cards(), ap=output("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap"), setup=not d["password_hash"],
         svc={n: output("systemctl", "is-active", u) == "active" for n, u in
              (("Sito", "nginx"), ("Protezione", "pibox-net"), ("VPN", "openvpn-server@pibox"), ("App avanzate (Docker)", "docker"))},
         ssid=output("nmcli", "-g", "802-11-wireless.ssid", "connection", "show", "pibox-ap"),
@@ -296,10 +311,10 @@ def action():
         elif do == "app" and f.get("app") in ("fail2ban", "unattended-upgrades", "vnstat", "wifi-repair", "docker"):
             code = subprocess.run(["sudo", "/usr/local/sbin/pibox-app", f["app"]]).returncode
             return page("Qualcosa non ha funzionato. Riprova tra poco." if code else "Ci sto lavorando: può volerci qualche minuto.")
-        elif do == "uplink" and f.get("uplink") in ["auto"] + [k for k, _ in cards()]:
+        elif do == "uplink" and f.get("uplink") in ["auto"] + [c[0] for c in cards()]:
             d["uplink"] = f["uplink"]
             ap = f.get("ap", "")
-            if ap in [k for k, _ in cards() if k.startswith("wlan")]:
+            if ap in [c[0] for c in cards() if c[2]]:
                 route = output("ip", "route", "show", "default").split()
                 now = output("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap")
                 busy = route[route.index("dev") + 1] if "dev" in route else ""
@@ -310,6 +325,9 @@ def action():
             subprocess.run(["sudo", "/usr/local/sbin/pibox-app", "uplink"])
             return page("Sto applicando la scelta. Ricarica tra un minuto.")
         elif do == "docker" and f.get("app") in [c[0] for c in CATALOG] and f.get("what") in ("install", "remove"):
+            need = {"jellyfin": 3, "home": 5, "gitea": 2}.get(f["app"], 2)
+            if f["what"] == "install" and free_gb() < need:
+                return page(f"Non hai più spazio: servono almeno {need} GB liberi. Rimuovi qualcosa o usa una scheda più grande.")
             code = subprocess.run(["sudo", "/usr/local/sbin/pibox-docker", f["what"], f["app"]]).returncode
             return page("Qualcosa non ha funzionato. Riprova." if code else "Fatto. Se stai installando, attendi qualche minuto.")
         elif do == "homedroid" and re.fullmatch(r"[A-Za-z0-9.-]{0,60}", f.get("addr", "")):
@@ -337,7 +355,7 @@ def action():
             d["accent"] = f["accent"]
             save(d)
         elif do == "backup":
-            return Response(json.dumps(d), mimetype="application/json",
+            return Response(json.dumps({k: v for k, v in d.items() if k != "supabase"}), mimetype="application/json",
                 headers={"Content-Disposition": "attachment; filename=pibox-backup.json"})
     return redirect("/")
 

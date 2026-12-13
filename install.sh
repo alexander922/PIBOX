@@ -9,7 +9,7 @@ LOG=/var/log/pibox-install.log; : >"$LOG"; chmod 600 "$LOG"
 draw(){ local n=$(($1*40/100)) f e; printf -v f '%*s' "$n" ''; printf -v e '%*s' $((40-n)) ''
 printf '\033[48;5;19m\033[2J\033[H\n\n\033[1;97m                    P I   B O X\n\n   Loading... %d%%\n\n   \033[38;5;117m%s\033[38;5;61m%s\n\n\033[97m   %s\n\n' "$1" "${f// /█}" "${e// /░}" "$2"; }
 W=/run/pibox-progress; rm -rf $W; install -d -m 700 $W
-cp setup-web.py $W/
+cp setup-web.py terms.html $W/
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=pibox -keyout $W/k.pem -out $W/c.pem >>"$LOG" 2>&1
 CODE=$(python3 -c 'import secrets;print(f"{secrets.randbelow(10**8):08d}")')
 command systemctl stop pibox-progress >/dev/null 2>&1 || true
@@ -108,8 +108,8 @@ step 25 "Sistemo il Wi-Fi"
 # Internet può arrivare da cavo o Wi-Fi; l'access point usa un'altra scheda Wi-Fi
 UP=$(ip route show default | awk '{print $5; exit}')
 AP=""
-for i in /sys/class/net/wlan*; do
-  i=${i##*/}
+for i in /sys/class/net/*/wireless; do
+  i=${i%/wireless}; i=${i##*/}
   if [[ -e /sys/class/net/$i && $i != "$UP" ]]; then AP=$i; break; fi
 done
 if has rete && [[ -z $AP ]]; then
@@ -200,7 +200,8 @@ step 65 "Preparo il pannello di controllo"
 if has web; then chown -R pibox-web /var/www/pibox; fi
 if has dashboard; then
   apt-get install -y python3-flask gunicorn
-  install -d /opt/pibox; install -m 644 app.py store.py /opt/pibox/
+  install -d /opt/pibox; install -m 644 app.py store.py terms.html /opt/pibox/
+  install -m 755 pibox-android /usr/local/sbin/pibox-android
   install -m 755 pibox-app /usr/local/sbin/pibox-app
   install -m 755 pibox-docker /usr/local/sbin/pibox-docker
   apt-get install -y --no-upgrade curl network-manager

@@ -1,10 +1,10 @@
 #!/bin/sh
-# Installa solo le app ufficiali in elenco (gira come root)
+# Azioni permesse alla dashboard (girano come root). Solo quelle in elenco.
 case "$1" in
+  uplink) exec systemctl start --no-block pibox-uplink.service ;;
   docker)
     echo net.ipv4.ip_forward=1 >/etc/sysctl.d/99-pibox.conf; sysctl -q --system
-    exec systemd-run --collect apt-get install -y docker.io docker-compose docker-cli ;;
-  uplink) exec systemctl start --no-block pibox-uplink.service ;;
+    exec systemd-run --collect apt-get -o DPkg::Lock::Timeout=900 install -y docker.io docker-compose docker-cli ;;
   wifi-repair)
     nmcli connection modify pibox-ap 802-11-wireless.band bg 802-11-wireless.channel 1 802-11-wireless.powersave 2 wifi-sec.pmf disable wifi-sec.pairwise ccmp wifi-sec.group ccmp || exit 1
     AP=$(nmcli -g connection.interface-name connection show pibox-ap)
@@ -12,6 +12,14 @@ case "$1" in
       iptables -C DOCKER-USER $d "$AP" -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER $d "$AP" -j ACCEPT 2>/dev/null
     done
     exec nmcli connection up pibox-ap ;;
-  fail2ban|unattended-upgrades|vnstat) exec systemd-run --collect apt-get install -y "$1" ;;
+  fail2ban|unattended-upgrades|vnstat)
+    exec systemd-run --collect /bin/sh -c "apt-get -o DPkg::Lock::Timeout=900 install -y $1 $([ "$1" = fail2ban ] && echo python3-systemd) && /usr/local/sbin/pibox-app setup-$1" ;;
+  setup-fail2ban)
+    printf '[sshd]\nenabled = true\nbackend = systemd\n' >/etc/fail2ban/jail.d/pibox.local
+    systemctl enable fail2ban && systemctl restart fail2ban ;;
+  setup-unattended-upgrades)
+    printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >/etc/apt/apt.conf.d/20auto-upgrades
+    systemctl enable --now apt-daily.timer apt-daily-upgrade.timer ;;
+  setup-vnstat) systemctl enable vnstat && systemctl restart vnstat ;;
   *) exit 1 ;;
 esac
