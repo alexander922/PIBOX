@@ -14,12 +14,15 @@ cat >$W/index.html <<'EOF'
 <h1>PI BOX</h1><progress id="b" max="100" style="width:80%;height:2rem"></progress><p id="t">Loading...</p>
 <script>setInterval(async()=>{const d=await(await fetch("p.json",{cache:"no-store"})).json();b.value=d.p;t.textContent=d.p+"% "+d.t;if(d.p>=100)setTimeout(()=>location.href="https://"+location.hostname,3000)},1000)</script>
 EOF
+command systemctl stop pibox-progress >/dev/null 2>&1 || true
 systemd-run --quiet --collect --unit=pibox-progress python3 -m http.server 8833 --directory $W >>"$LOG" 2>&1 || true
 echo "Avanzamento nel browser: http://$(hostname -I | awk '{print $1}'):8833"; sleep 5
 step(){ printf '{"p":%d,"t":"%s"}' "$1" "$2" >$W/p.json; draw "$@"; draw "$@" 2>/dev/null >/dev/tty1 || true; }
 for c in apt-get systemctl nmcli sysctl nginx raspi-config make-cadir; do
   eval "$c(){ command $c \"\$@\" >>\"\$LOG\" 2>&1; }"
 done
+# se un'altra installazione è in corso, aspetta fino a 15 minuti invece di fermarsi
+apt-get(){ command apt-get -o DPkg::Lock::Timeout=900 "$@" >>"$LOG" 2>&1; }
 set -E
 trap 'echo; echo "Errore. Ultime righe di $LOG:"; tail -n 20 "$LOG"' ERR
 CFG=${1:+$(cd "$OLDPWD" && readlink -f "$1")}
