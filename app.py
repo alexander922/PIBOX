@@ -87,7 +87,13 @@ main{margin:auto}nav button{border-radius:2rem}.d{border-radius:1.4rem;box-shado
 {% else %}<p><small>Per bloccarlo, collegalo al Wi-Fi di PiBox.</small></p>{% endif %}
 <button name="do" value="device">Salva</button></form>
 {% else %}<p>Nessun dispositivo.</p>{% endfor %}</div></section>
-<section id="wifi"><h1>Wi-Fi del Pi</h1><div class="d"><p>Nome rete: <b>{{ssid or "non creata"}}</b></p>
+<section id="wifi"><h1>Wi-Fi del Pi</h1>
+<div class="d"><h2>Stato</h2><pre style="overflow:auto">{{links or "Nessuna informazione"}}</pre><p><b>{{wifimsg}}</b></p></div>
+<form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="wificreate"><h2>Crea o ricrea il Wi-Fi</h2>
+<input name="ssid" value="{{data.get('wifi',{}).get('ssid','')}}" placeholder="Nome" maxlength="32" required><input type="password" name="pw" minlength="12" placeholder="Password (min 12)" required><button>Accendi Wi-Fi</button></form>
+<form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="wifijoin"><h2>Collega una scheda a una rete</h2>
+{% for k, t, w in cards if w %}<label><input type="radio" name="dev" value="{{k}}" required> {{t}}</label>{% endfor %}
+<input name="ssid" placeholder="Nome della rete" maxlength="32" required><input type="password" name="pw" placeholder="Password"><button>Collega</button></form><div class="d"><p>Nome rete: <b>{{ssid or "non creata"}}</b></p>
 <p>Non riesci a collegarti? Premi il pulsante. Il Wi-Fi si spegne per qualche secondo.</p>
 <form method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="app"><button name="app" value="wifi-repair">Ripara Wi-Fi</button></form></div></section>
 <section id="net"><h1>Connessione</h1><form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="uplink">
@@ -165,6 +171,16 @@ def cards():
         found.append((i, f"{'Wi-Fi' if wifi else 'Cavo'} {'USB' if usb else 'integrato'} ({i})", wifi))
     return found
 
+def stamp():
+    return f"{os.stat(DATA).st_mtime_ns}-" + ".".join(sorted(os.listdir("/sys/class/net")))
+
+def note(name):
+    try:
+        with open(os.path.join(os.path.dirname(DATA), name), errors="replace") as f:
+            return f.read()[-600:]
+    except OSError:
+        return ""
+
 def speeds():
     try:
         with open("/var/lib/pibox/speed.json") as f:
@@ -231,11 +247,11 @@ def page(msg=""):
     d.setdefault("devices", {})
     session.setdefault("csrf", secrets.token_hex(16))
     local = not request.headers.get("X-Real-IP")  # solo schermo HDMI / tunnel SSH
-    return render_template_string(PAGE, ex=extras(), free=round(free_gb(), 1), catalog=CATALOG, dk=docker_state(), host=request.host.split(":")[0], cap=captcha(), speed=speeds(), cards=cards(), ap=output("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap"), setup=not d["password_hash"],
+    return render_template_string(PAGE, wifimsg=note("wifi.txt"), links=output("nmcli", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"), ex=extras(), free=round(free_gb(), 1), catalog=CATALOG, dk=docker_state(), host=request.host.split(":")[0], cap=captcha(), speed=speeds(), cards=cards(), ap=output("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap"), setup=not d["password_hash"],
         svc={n: output("systemctl", "is-active", u) == "active" for n, u in
              (("Sito", "nginx"), ("Protezione", "pibox-net"), ("VPN", "openvpn-server@pibox"), ("App avanzate (Docker)", "docker"))},
         ssid=output("nmcli", "-g", "802-11-wireless.ssid", "connection", "show", "pibox-ap"),
-        code=d.get("setup_code") if local else None, msg=msg, data=d, ips=ips, csrf=session["csrf"], version=os.stat(DATA).st_mtime_ns,
+        code=d.get("setup_code") if local else None, msg=msg, data=d, ips=ips, csrf=session["csrf"], version=stamp(),
         logged=session.get("v") == d["password_hash"][-16:],
         macs=sorted(set(ips) | set(d["devices"])), accent=d.get("accent", "#7ed6fc"))
 
@@ -257,7 +273,7 @@ def home():
 
 @app.get("/version")
 def version():
-    return str(os.stat(DATA).st_mtime_ns)
+    return stamp()
 
 @app.post("/setup")
 def setup():
@@ -333,6 +349,16 @@ def action():
         elif do == "homedroid" and re.fullmatch(r"[A-Za-z0-9.-]{0,60}", f.get("addr", "")):
             d["homedroid"] = f["addr"]
             save(d)
+        elif do == "wificreate" and 0 < len(f.get("ssid", "")) <= 32 and 12 <= len(f.get("pw", "")) <= 63:
+            d["wifi"] = {"ssid": f["ssid"], "pw": f["pw"]}
+            save(d)
+            subprocess.run(["sudo", "/usr/local/sbin/pibox-app", "wifi-create"])
+            return page("Fatto: guarda lo stato nella pagina Wi-Fi.")
+        elif do == "wifijoin" and f.get("dev") in [c[0] for c in cards() if c[2]]:
+            d["join"] = {"dev": f["dev"], "ssid": f.get("ssid", "")[:32], "pw": f.get("pw", "")[:63]}
+            save(d)
+            subprocess.run(["sudo", "/usr/local/sbin/pibox-app", "wifi-join"])
+            return page("Fatto: guarda lo stato nella pagina Wi-Fi.")
         elif do == "test":
             code = subprocess.run(["ping", "-c3", "-W2", "1.1.1.1"], capture_output=True).returncode
             return page("PiBox non riesce a collegarsi a internet." if code else "Internet funziona.")
@@ -355,10 +381,10 @@ def action():
             d["accent"] = f["accent"]
             save(d)
         elif do == "backup":
-            return Response(json.dumps({k: v for k, v in d.items() if k != "supabase"}), mimetype="application/json",
+            return Response(json.dumps({k: v for k, v in d.items() if k not in ("supabase", "wifi", "join")}), mimetype="application/json",
                 headers={"Content-Disposition": "attachment; filename=pibox-backup.json"})
     return redirect("/")
 
-app.config["MAX_CONTENT_LENGTH"] = 2_000_000
+app.config["MAX_CONTENT_LENGTH"] = 300_000_000  # APK; nginx limita le altre pagine a 2 MB
 import store
 store.register(app, load, save, lock, DATA)

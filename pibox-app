@@ -1,6 +1,12 @@
 #!/bin/sh
 # Azioni permesse alla dashboard (girano come root). Solo quelle in elenco.
 case "$1" in
+  wifi-create) exec /usr/local/sbin/pibox-wifi create ;;
+  wifi-join) exec /usr/local/sbin/pibox-wifi join ;;
+  android-stop) exec systemd-run --collect /usr/local/sbin/pibox-android stop ;;
+  android)
+    case "$2" in ""|*[!A-Za-z0-9_-]*) exit 1 ;; esac
+    exec systemd-run --collect --unit=pibox-apk /bin/sh -c "/usr/local/sbin/pibox-android /var/lib/pibox/apk/$2.apk >/var/lib/pibox/android.txt 2>&1" ;;
   uplink) exec systemctl start --no-block pibox-uplink.service ;;
   docker)
     echo net.ipv4.ip_forward=1 >/etc/sysctl.d/99-pibox.conf; sysctl -q --system

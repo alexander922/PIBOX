@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Gestione Wi-Fi (gira come root): create | join | fix"""
+import json, os, subprocess, sys
+
+DATA, MSG = "/var/lib/pibox/data.json", "/var/lib/pibox/wifi.txt"
+
+def run(*c):
+    try:
+        return subprocess.run(c, capture_output=True, text=True, timeout=90)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return subprocess.CompletedProcess(c, 1, "", str(e))
+
+def say(text, code=0):
+    with open(MSG, "w") as f:
+        f.write(text[:400])
+    print(text)
+    sys.exit(code)
+
+def default_dev():
+    r = run("ip", "route", "show", "default").stdout.split()
+    return r[r.index("dev") + 1] if "dev" in r else ""
+
+def fix(ap):
+    """Senza queste regole Docker blocca il traffico del Wi-Fi: si vede la rete ma non passano dati."""
+    run("sysctl", "-qw", "net.ipv4.ip_forward=1")
+    for d in ("-i", "-o"):
+        if ap and run("iptables", "-C", "DOCKER-USER", d, ap, "-j", "ACCEPT").returncode:
+            run("iptables", "-I", "DOCKER-USER", d, ap, "-j", "ACCEPT")
+
+data = json.load(open(DATA))
+cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+wifi = [i for i in sorted(os.listdir("/sys/class/net")) if os.path.isdir(f"/sys/class/net/{i}/wireless")]
+
+if cmd == "fix":
+    fix(run("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap").stdout.strip())
+elif cmd == "create":
+    w = data.get("wifi", {})
+    if not (w.get("ssid") and len(w.get("pw", "")) >= 8):
+        say("Scrivi nome e password del Wi-Fi.", 1)
+    free = [i for i in wifi if i != default_dev()]
+    if not free:
+        say("Nessuna scheda Wi-Fi libera: collega il cavo di rete o un secondo adattatore Wi-Fi USB.", 1)
+    ap = data.get("ap") if data.get("ap") in free else free[0]
+    run("rfkill", "unblock", "wifi")
+    run("nmcli", "radio", "wifi", "on")
+    run("nmcli", "device", "set", ap, "managed", "yes")
+    run("nmcli", "connection", "delete", "pibox-ap")
+    r = run("nmcli", "connection", "add", "type", "wifi", "ifname", ap, "con-name", "pibox-ap", "ssid", w["ssid"],
+            "autoconnect", "yes", "802-11-wireless.mode", "ap", "802-11-wireless.band", "bg", "802-11-wireless.channel", "6",
+            "802-11-wireless.powersave", "2", "wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.proto", "rsn", "wifi-sec.pmf", "disable",
+            "wifi-sec.pairwise", "ccmp", "wifi-sec.group", "ccmp", "wifi-sec.psk", w["pw"],
+            "ipv4.method", "shared", "ipv4.addresses", "10.42.0.1/24", "ipv6.method", "disabled")
+    if not r.returncode:
+        r = run("nmcli", "--wait", "45", "connection", "up", "pibox-ap")
+    if r.returncode:
+        say(f"Il Wi-Fi non parte su {ap}: {r.stderr.strip()}", 1)
+    fix(ap)
+    say(f"Wi-Fi acceso su {ap}.")
+elif cmd == "join":
+    j = data.pop("join", {})
+    json.dump(data, open(DATA, "w"))
+    ap = run("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap").stdout.strip()
+    if j.get("dev") not in wifi or j.get("dev") == ap or not j.get("ssid"):
+        say("Scegli una scheda Wi-Fi diversa da quella che distribuisce.", 1)
+    run("nmcli", "device", "set", j["dev"], "managed", "yes")
+    extra = ["password", j["pw"]] if j.get("pw") else []
+    r = run("nmcli", "--wait", "45", "device", "wifi", "connect", j["ssid"], *extra, "ifname", j["dev"])
+    say(f"{j['dev']} collegata." if not r.returncode else f"Collegamento non riuscito: {r.stderr.strip()}", r.returncode)

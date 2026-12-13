@@ -1,5 +1,5 @@
 """App store: app fatte da un solo file HTML, eseguite isolate. Più caricamento del sito."""
-import os, re, secrets, shutil, time, urllib.request
+import os, re, secrets, shutil, subprocess, time, urllib.request
 from html import escape
 from flask import request, session, redirect, abort, Response
 
@@ -42,7 +42,10 @@ button{{background:#7ed6fc;border:0;border-radius:.5rem;padding:.5rem 1rem;font:
 <form class="p" method="post" action="/store/supabase">{csrf}<h2>Spazio extra: Supabase {"(collegato)" if d.get("supabase") else ""}</h2>
 <p>Usato solo se il Pi è pieno. Serve un bucket privato. Lascia vuoto per scollegare.</p>
 <input name="url" placeholder="https://xxxx.supabase.co"><input name="bucket" placeholder="Nome del bucket"><input name="key" type="password" placeholder="Chiave service_role"><button>Salva</button></form>
-<p><a href="/site">Gestisci il tuo sito</a></p>"""
+<h2>App Android (sperimentale)</h2>
+<p>Carica un .apk e avvialo sullo schermo HDMI. La prima volta può chiedere di riavviare.</p>
+<form class="p" method="post" action="/android/upload" enctype="multipart/form-data">{csrf}<input type="file" name="file" accept=".apk" required><button>Carica APK</button></form>
+{android(csrf)}<p><a href="/site">Gestisci il tuo sito</a></p>"""
 
     @app.post("/store/publish")
     def publish():
@@ -85,6 +88,46 @@ button{{background:#7ed6fc;border:0;border-radius:.5rem;padding:.5rem 1rem;font:
                 return store("Controlla indirizzo, bucket e chiave.")
             save(d)
         return redirect("/store")
+
+    apks = os.path.join(os.path.dirname(datafile), "apk")
+    os.makedirs(apks, exist_ok=True)
+
+    def android(csrf):
+        rows = "".join(f'<form class="c" method="post" action="/android/run">{csrf}<b>{escape(n[:-4])}</b><br><button name="name" value="{escape(n[:-4])}">Avvia su HDMI</button></form>'
+                       for n in sorted(os.listdir(apks)))
+        try:
+            with open(os.path.join(os.path.dirname(datafile), "android.txt"), errors="replace") as f:
+                log = f"<pre style='white-space:pre-wrap'>{escape(f.read()[-500:])}</pre>"
+        except OSError:
+            log = ""
+        return rows + f'<form method="post" action="/android/stop">{csrf}<button>Torna al pannello</button></form>' + log
+
+    @app.post("/android/upload")
+    def apk_upload():
+        check()
+        f = request.files.get("file")
+        name = re.sub(r"[^A-Za-z0-9_-]", "-", os.path.splitext(f.filename or "")[0])[:40] if f else ""
+        if not name or not f.filename.lower().endswith(".apk") or f.stream.read(2) != b"PK":
+            return store("Serve un file .apk valido.")
+        if shutil.disk_usage(apks).free < 1_000_000_000:
+            return store("Non hai più spazio sul Pi.")
+        f.stream.seek(0)
+        f.save(os.path.join(apks, name + ".apk"))
+        return store("APK caricato.")
+
+    @app.post("/android/run")
+    def apk_run():
+        check()
+        n = request.form.get("name", "")
+        if re.fullmatch(r"[A-Za-z0-9_-]+", n) and os.path.exists(os.path.join(apks, n + ".apk")):
+            subprocess.run(["sudo", "/usr/local/sbin/pibox-app", "android", n])
+        return store("Avvio richiesto: guarda lo schermo HDMI. Aggiorna la pagina per i messaggi.")
+
+    @app.post("/android/stop")
+    def apk_stop():
+        check()
+        subprocess.run(["sudo", "/usr/local/sbin/pibox-app", "android-stop"])
+        return store("Torno al pannello.")
 
     @app.post("/store/delete")
     def delete():

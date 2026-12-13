@@ -25,7 +25,9 @@ done
 apt-get(){ command apt-get -o DPkg::Lock::Timeout=900 "$@" >>"$LOG" 2>&1; }
 set -E
 trap 'printf "{\\"p\\":-1,\\"t\\":\\"Errore: guarda il terminale\\"}" >/run/pibox-progress/p.json 2>/dev/null; echo; echo "Errore. Ultime righe di $LOG:"; tail -n 20 "$LOG"' ERR
-CFG=${1:+$(cd "$OLDPWD" && readlink -f "$1")}
+[[ ${1:-} == --nuovo ]] && NUOVO=1 || NUOVO=
+CFG=${NUOVO:+}
+[[ -z $NUOVO ]] && CFG=${1:+$(cd "$OLDPWD" && readlink -f "$1")}
 echo "Modello: $(tr -d '\0' </proc/device-tree/model)"
 
 install -d /etc/pibox
@@ -33,7 +35,12 @@ getent passwd pibox-web >/dev/null || useradd -r -U -s /usr/sbin/nologin pibox-w
 install -d -o pibox-web -g pibox-web -m 750 /var/lib/pibox
 
 ans(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get(sys.argv[2],""))' "$W/answers.json" "$1"; }
-echo "In attesa delle scelte dalla pagina web..."
+SAVED=/etc/pibox/answers.json
+if [[ -f $SAVED && ${1:-} != --nuovo ]]; then
+  echo "Uso le scelte già salvate (per cambiarle: sudo bash install.sh --nuovo)"
+  touch $W/started; install -m 600 $SAVED $W/answers.json
+fi
+echo "In attesa delle scelte..."
 while [[ ! -f $W/answers.json ]]; do sleep 2; done
 SSID=$(ans ssid); WP=$(ans wifi_pw); HOST=$(ans vpn_host); VP=$(ans vpn_pw)
 BASE=${CFG:-}; CFG=$(mktemp)
@@ -44,6 +51,7 @@ c["modules"]=["web","dashboard","hdmi"]+a["modules"].split()
 if a.get("password_hash"): c["password_hash"]=a["password_hash"]
 json.dump(c,open(sys.argv[3],"w"))
 PY
+python3 -c 'import json,os,sys;a=json.load(open(sys.argv[1]));a.pop("password_hash",None);a["vpn_pw"]="";os.umask(0o077);json.dump(a,open("/etc/pibox/answers.json","w"))' "$W/answers.json"
 rm -f "$W/answers.json"
 
 # La configurazione viene letta come dati, mai eseguita
@@ -71,6 +79,7 @@ apt-get update
 apt-get install -y nftables nginx openssl sudo
 
 install -m 755 pibox-ctl /usr/local/sbin/pibox-ctl
+install -m 755 pibox-wifi /usr/local/sbin/pibox-wifi
 cat >/etc/pibox/rules.nft <<'EOF'
 table inet pibox
 delete table inet pibox
@@ -105,32 +114,22 @@ EOF
 systemctl daemon-reload; systemctl enable pibox-net; systemctl restart pibox-net
 
 step 25 "Sistemo il Wi-Fi"
-# Internet può arrivare da cavo o Wi-Fi; l'access point usa un'altra scheda Wi-Fi
-UP=$(ip route show default | awk '{print $5; exit}')
-AP=""
-for i in /sys/class/net/*/wireless; do
-  i=${i%/wireless}; i=${i##*/}
-  if [[ -e /sys/class/net/$i && $i != "$UP" ]]; then AP=$i; break; fi
-done
-if has rete && [[ -z $AP ]]; then
-  echo "Internet arriva dall'unica scheda Wi-Fi: per la rete filtrata serve il cavo o un adattatore Wi-Fi USB. Salto il modulo 'rete'."
-elif has rete; then
-  if [[ $AP == wlan0 ]]; then BAND=a CH=36; else BAND=bg CH=1; fi
-  apt-get install -y --no-upgrade network-manager dnsmasq-base
+if has rete; then
+  apt-get install -y --no-upgrade network-manager dnsmasq-base iw rfkill iptables
   raspi-config nonint do_wifi_country IT
   install -d /etc/NetworkManager/dnsmasq-shared.d
   { for d in doubleclick.net googlesyndication.com googleadservices.com adnxs.com taboola.com outbrain.com; do
       echo "address=/$d/0.0.0.0"; done
     echo "nftset=/youtube.com/googlevideo.com/ytimg.com/youtu.be/youtubei.googleapis.com/youtube-nocookie.com/4#inet#pibox#youtube"
-    # Quad9 rifiuta i domini noti come pericolosi
     printf 'no-resolv\nserver=9.9.9.9\nserver=149.112.112.112\n'
   } >/etc/NetworkManager/dnsmasq-shared.d/pibox.conf
-  nmcli con delete pibox-ap 2>/dev/null || true
-  nmcli con add type wifi ifname "$AP" con-name pibox-ap ssid "$SSID" autoconnect yes \
-    802-11-wireless.mode ap 802-11-wireless.band $BAND 802-11-wireless.channel $CH \
-    wifi-sec.key-mgmt wpa-psk wifi-sec.proto rsn wifi-sec.pmf disable wifi-sec.pairwise ccmp wifi-sec.group ccmp wifi-sec.psk "$WP" \
-    ipv4.method shared ipv4.addresses 10.42.0.1/24 ipv6.method disabled
-  nmcli con up pibox-ap
+  if [[ -n $SSID ]]; then
+    python3 -c 'import json,sys;p="/var/lib/pibox/data.json";d=json.load(open(p));w={"ssid":sys.argv[1],"pw":sys.argv[2]};d["wifi"]=w if sys.argv[3] or "wifi" not in d else d["wifi"];json.dump(d,open(p,"w"))' "$SSID" "$WP" "$NUOVO"
+    /usr/local/sbin/pibox-wifi create || echo "Il Wi-Fi non è partito: controlla la pagina Wi-Fi della dashboard."
+  fi
+  install -d /etc/systemd/system/docker.service.d
+  printf '[Service]\nExecStartPost=-/usr/local/sbin/pibox-wifi fix\n' >/etc/systemd/system/docker.service.d/pibox.conf
+  systemctl daemon-reload
 fi
 
 step 40 "VPN"
@@ -146,7 +145,7 @@ if has vpn; then
     openvpn --genkey secret $PKI/ta.key >>"$LOG" 2>&1
   fi
   id vpnuser &>/dev/null || useradd -r -s /usr/sbin/nologin vpnuser
-  printf 'vpnuser:%s\n' "$VP" | chpasswd
+  if [[ -n $VP ]]; then printf 'vpnuser:%s\n' "$VP" | chpasswd; fi
   printf '%s\n' "auth requisite pam_succeed_if.so user = vpnuser" \
     "auth required pam_unix.so" "account required pam_unix.so" >/etc/pam.d/openvpn
   PLUG=$(find /usr/lib -name openvpn-plugin-auth-pam.so | head -1)
@@ -213,13 +212,14 @@ if has dashboard; then
   [[ -f /etc/pibox/tls.key ]] || openssl req -x509 -newkey rsa:3072 -nodes -days 825 -subj /CN=pibox \
     -keyout /etc/pibox/tls.key -out /etc/pibox/tls.crt 2>>"$LOG"
   echo 'pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-ctl ""' >/etc/sudoers.d/pibox
-  for a in fail2ban unattended-upgrades vnstat wifi-repair uplink docker; do
+  for a in fail2ban unattended-upgrades vnstat wifi-repair uplink docker wifi-create wifi-join android-stop; do
     echo "pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-app $a" >>/etc/sudoers.d/pibox
   done
   echo "pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-docker status" >>/etc/sudoers.d/pibox
   for a in kuma jellyfin home navidrome freshrss gitea; do for c in install remove; do
     echo "pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-docker $c $a" >>/etc/sudoers.d/pibox
   done; done
+  echo "pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-app android *" >>/etc/sudoers.d/pibox
   chmod 440 /etc/sudoers.d/pibox
   cat >/etc/systemd/system/pibox-web.service <<'EOF'
 [Service]
@@ -242,6 +242,7 @@ server {
   server_tokens off;
   client_max_body_size 2m;
   location / { proxy_pass http://127.0.0.1:5000; proxy_set_header Host $http_host; proxy_set_header X-Real-IP $remote_addr; }
+  location = /android/upload { client_max_body_size 300m; proxy_read_timeout 300s; proxy_pass http://127.0.0.1:5000; proxy_set_header Host $http_host; proxy_set_header X-Real-IP $remote_addr; }
   location = /sito { return 301 /sito/; }
   location /sito/ {
     alias /var/www/pibox/;
