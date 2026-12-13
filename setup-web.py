@@ -18,7 +18,7 @@ try:
 except OSError:
     TERMS = ""
 STYLE = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PI BOX</title>
-<style>body{font:1.1rem system-ui;color:#fff;background:radial-gradient(#2357e8,#1b1358) fixed;max-width:32rem;margin:auto;padding:1rem;text-align:center}
+<style>body{font:1.1rem system-ui;color:#fff;background:#10142b;max-width:32rem;margin:auto;padding:1rem;text-align:center}
 form{text-align:left}label{display:block;margin:.8rem 0}input:not([type=checkbox]){display:block;width:100%;box-sizing:border-box;padding:.6rem;font:inherit}
 button{background:#7ed6fc;border:0;border-radius:.6rem;padding:.8rem;font:inherit;font-weight:700;width:100%}progress{width:100%;height:2rem}a{color:#7ed6fc}</style><h1>PI BOX</h1>"""
 FORM = """<p role="alert">{msg}</p><form method="post">

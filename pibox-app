@@ -3,6 +3,7 @@
 case "$1" in
   wifi-create) exec /usr/local/sbin/pibox-wifi create ;;
   wifi-join) exec /usr/local/sbin/pibox-wifi join ;;
+  android-homedroid) exec systemd-run --collect --unit=pibox-apk /bin/sh -c "/usr/local/sbin/pibox-android homedroid >/var/lib/pibox/android.txt 2>&1" ;;
   android-stop) exec systemd-run --collect /usr/local/sbin/pibox-android stop ;;
   android)
     case "$2" in ""|*[!A-Za-z0-9_-]*) exit 1 ;; esac

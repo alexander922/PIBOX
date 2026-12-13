@@ -32,8 +32,8 @@ def register(app, load, save, lock, datafile):
             f'<form method="post" action="/store/delete">{csrf}<button name="id" value="{i}">Rimuovi</button></form></div>'
             for i, n in d.get("apps", {}).items() if os.path.exists(f"{apps}/{i}.html") or i in d.get("remote", []))
         return f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>App store</title>
-<style>body{{font:1.1rem system-ui;color:#fff;background:radial-gradient(#2357e8,#1b1358) fixed;max-width:50rem;margin:auto;padding:1rem}}
-a{{color:#7ed6fc}}.c,form.p{{border:1px solid #7ed6fc66;border-radius:1rem;padding:1rem;margin:.6rem 0}}
+<style>body{{font:1.1rem system-ui;color:#fff;background:#10142b;max-width:50rem;margin:auto;padding:1rem}}
+a{{color:#7ed6fc}}.c,form.p{{border:1px solid #2e3560;border-radius:6px;padding:1rem;margin:.6rem 0}}
 button{{background:#7ed6fc;border:0;border-radius:.5rem;padding:.5rem 1rem;font:inherit;margin:.3rem 0}}input{{display:block;margin:.4rem 0}}</style>
 <a href="/">← Dashboard</a><h1>App store</h1><p role="alert">{escape(msg)}</p>{rows or "<p>Nessuna app.</p>"}
 <form class="p" method="post" action="/store/publish" enctype="multipart/form-data">{csrf}<h2>Pubblica un'app</h2>
@@ -43,7 +43,8 @@ button{{background:#7ed6fc;border:0;border-radius:.5rem;padding:.5rem 1rem;font:
 <p>Usato solo se il Pi è pieno. Serve un bucket privato. Lascia vuoto per scollegare.</p>
 <input name="url" placeholder="https://xxxx.supabase.co"><input name="bucket" placeholder="Nome del bucket"><input name="key" type="password" placeholder="Chiave service_role"><button>Salva</button></form>
 <h2>App Android (sperimentale)</h2>
-<p>Carica un .apk e avvialo sullo schermo HDMI. La prima volta può chiedere di riavviare.</p>
+<form class="p" method="post" action="/android/homedroid">{csrf}<b>Homedroid nell'emulatore</b><p>Scarica la versione ufficiale e la avvia in Android su questo Pi.</p><button>Installa e avvia Homedroid</button></form>
+<p>Oppure carica un altro .apk. La prima volta può chiedere di riavviare.</p>
 <form class="p" method="post" action="/android/upload" enctype="multipart/form-data">{csrf}<input type="file" name="file" accept=".apk" required><button>Carica APK</button></form>
 {android(csrf)}<p><a href="/site">Gestisci il tuo sito</a></p>"""
 
@@ -123,6 +124,12 @@ button{{background:#7ed6fc;border:0;border-radius:.5rem;padding:.5rem 1rem;font:
             subprocess.run(["sudo", "/usr/local/sbin/pibox-app", "android", n])
         return store("Avvio richiesto: guarda lo schermo HDMI. Aggiorna la pagina per i messaggi.")
 
+    @app.post("/android/homedroid")
+    def homedroid():
+        check()
+        subprocess.run(["sudo", "/usr/local/sbin/pibox-app", "android-homedroid"])
+        return store("Scarico e avvio Homedroid: servono diversi minuti. Aggiorna per i messaggi.")
+
     @app.post("/android/stop")
     def apk_stop():
         check()
@@ -152,8 +159,8 @@ button{{background:#7ed6fc;border:0;border-radius:.5rem;padding:.5rem 1rem;font:
         rows = "".join(f'<div class="c">{n} <form method="post" action="/site/delete">{csrf}<button name="name" value="{n}">Elimina</button></form></div>' for n in files)
         host = escape(request.host.split(":")[0])
         return f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Il mio sito</title>
-<style>body{{font:1.1rem system-ui;color:#fff;background:radial-gradient(#2357e8,#1b1358) fixed;max-width:50rem;margin:auto;padding:1rem}}
-a{{color:#7ed6fc}}.c,form.p{{border:1px solid #7ed6fc66;border-radius:1rem;padding:1rem;margin:.6rem 0}}
+<style>body{{font:1.1rem system-ui;color:#fff;background:#10142b;max-width:50rem;margin:auto;padding:1rem}}
+a{{color:#7ed6fc}}.c,form.p{{border:1px solid #2e3560;border-radius:6px;padding:1rem;margin:.6rem 0}}
 .c{{display:flex;justify-content:space-between;align-items:center}}button{{background:#7ed6fc;border:0;border-radius:.5rem;padding:.5rem 1rem;font:inherit}}</style>
 <a href="/">← Dashboard</a><h1>Il mio sito</h1><p role="alert">{escape(msg)}</p>
 <p>Indirizzo del sito: <a href="https://{host}/sito/" target="_blank">https://{host}/sito/</a></p>

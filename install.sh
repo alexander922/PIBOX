@@ -212,7 +212,7 @@ if has dashboard; then
   [[ -f /etc/pibox/tls.key ]] || openssl req -x509 -newkey rsa:3072 -nodes -days 825 -subj /CN=pibox \
     -keyout /etc/pibox/tls.key -out /etc/pibox/tls.crt 2>>"$LOG"
   echo 'pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-ctl ""' >/etc/sudoers.d/pibox
-  for a in fail2ban unattended-upgrades vnstat wifi-repair uplink docker wifi-create wifi-join android-stop; do
+  for a in fail2ban unattended-upgrades vnstat wifi-repair uplink docker wifi-create wifi-join android-stop android-homedroid; do
     echo "pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-app $a" >>/etc/sudoers.d/pibox
   done
   echo "pibox-web ALL=(root) NOPASSWD: /usr/local/sbin/pibox-docker status" >>/etc/sudoers.d/pibox

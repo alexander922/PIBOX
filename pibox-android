@@ -3,7 +3,16 @@
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Usa sudo"; exit 1; }
 if [[ ${1:-} == stop ]]; then systemctl stop pibox-android; systemctl start pibox-hdmi; exit; fi
-APK=$(readlink -f "${1:?Indica il file .apk}"); [[ -f $APK ]] || { echo "File non trovato"; exit 1; }
+if [[ ${1:-} == homedroid ]]; then
+  command -v curl >/dev/null || { apt-get update; apt-get install -y curl ca-certificates; }
+  D=$(mktemp -d); R=https://github.com/sudiptacmd/homedroid/releases
+  V=$(curl -fsSLI -o /dev/null -w '%{url_effective}' $R/latest); V=${V##*/v}
+  N=homedroid-$V-arm64-v8a.apk
+  curl -fL -o $D/$N $R/download/v$V/$N; curl -fsSL -o $D/SHA256SUMS $R/download/v$V/SHA256SUMS
+  (cd $D; grep " [*]\?$N$" SHA256SUMS | sha256sum -c -) || { echo "Controllo del file fallito"; exit 1; }
+  set -- "$D/$N"
+fi
+APK=$(readlink -f "${1:?Indica il file .apk oppure scrivi homedroid}"); [[ -f $APK ]] || { echo "File non trovato"; exit 1; }
 if ! command -v waydroid >/dev/null; then
   apt-get update; apt-get install -y curl ca-certificates
   curl -fsS https://repo.waydro.id | bash          # repository ufficiale di Waydroid
@@ -27,4 +36,19 @@ chmod 755 /usr/local/bin/pibox-android-session
 sed -e 's#^ExecStart=.*#ExecStart=/usr/bin/cage -- /usr/local/bin/pibox-android-session#' -e 's/pibox-web.service/waydroid-container.service/' \
   /etc/systemd/system/pibox-hdmi.service >/etc/systemd/system/pibox-android.service
 systemctl daemon-reload; systemctl stop pibox-hdmi; systemctl restart pibox-android
+cat >/usr/local/bin/pibox-android-rete <<'EOF'
+#!/bin/sh
+# aspetta l'indirizzo di Android, poi inoltra la porta 8800 di Homedroid
+for n in $(seq 60); do
+  IP=$(waydroid status | awk '/IP address/ {print $NF}')
+  case "$IP" in *.*.*.*) break ;; esac
+  sleep 5
+done
+case "$IP" in *.*.*.*) ;; *) exit 1 ;; esac
+iptables -t nat -C PREROUTING -p tcp --dport 8800 -j DNAT --to "$IP:8800" 2>/dev/null || iptables -t nat -A PREROUTING -p tcp --dport 8800 -j DNAT --to "$IP:8800"
+for d in -i -o; do iptables -I DOCKER-USER $d waydroid0 -j ACCEPT 2>/dev/null; done
+EOF
+chmod 755 /usr/local/bin/pibox-android-rete
+systemd-run --collect /usr/local/bin/pibox-android-rete
+echo "Homedroid, dopo aver premuto Avvia nell'app: http://IP-DEL-PI:8800"
 echo "Guarda lo schermo HDMI. Per tornare al pannello: sudo pibox-android stop"

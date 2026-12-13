@@ -33,35 +33,26 @@ def scan():
 PAGE = """<!doctype html><html lang="it"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>PiBox</title>
 <style>
-:root{--ink:#fff;--card:#ffffff14;--a:{{accent}};color-scheme:dark}
-*{box-sizing:border-box}html{font-size:clamp(15px,1.15vw,30px)}
-body{margin:0;font:1rem/1.45 system-ui,sans-serif;background:radial-gradient(circle at 50% 45%,#2357e8,#1b1358 85%) fixed;color:var(--ink);min-height:100vh;display:flex}
-nav{width:13rem;background:var(--card);padding:1rem;display:flex;flex-direction:column;gap:.4rem}
-main{flex:1;padding:1.5rem;max-width:70rem}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:1rem;margin-bottom:1rem}
-.d{background:var(--card);padding:1.1rem;border-radius:1rem;box-shadow:0 4px 16px #0001}
-.big{font-size:1.5rem;font-weight:700}.on{color:#5cffc9}.off{color:#ffb3b3}
-button{font:inherit;font-weight:600;padding:.65rem 1rem;margin:.2rem 0;border:0;border-radius:.7rem;background:var(--a);color:#0b1650;cursor:pointer}
-nav button{background:none;color:inherit;text-align:left}nav button.sel{background:var(--a);color:#0b1650}
-input:not([type=checkbox]):not([type=radio]):not([type=color]){font:inherit;width:100%;padding:.65rem;margin:.25rem 0;border:1px solid #8885;border-radius:.6rem;background:none;color:inherit}
-.login label{justify-content:center}label{display:flex;align-items:center;gap:.6rem;margin:.5rem 0;text-align:left}input[type=checkbox],input[type=radio]{width:1.2rem;height:1.2rem;margin:0;flex:none;accent-color:var(--a)}.login{margin:auto;width:min(92vw,24rem)}
-section{display:none}section.sel{display:block}
-@media(max-width:640px){body{display:block}nav{width:auto;flex-direction:row;overflow-x:auto}main{padding:1rem}}
-h1{font-weight:800;letter-spacing:-.01em}.d{border:1px solid #7ed6fc55}
-.login{text-align:center}.login h1{font-size:4rem;line-height:1;margin:.5rem}
-summary{list-style:none;background:var(--a);color:#0b1650;font-weight:800;padding:.7rem;cursor:pointer}
-body::after{content:"";position:fixed;right:0;bottom:0;width:35vmin;height:35vmin;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='none' stroke='%2352e5ff' stroke-width='1'%3E%3Cpath d='M100 20H70L55 35H30M100 50H75L50 75H20M100 80H80L65 95'/%3E%3Ccircle cx='27' cy='35' r='3'/%3E%3Ccircle cx='17' cy='75' r='3'/%3E%3Ccircle cx='62' cy='97' r='3'/%3E%3C/svg%3E")}
-#load{position:fixed;inset:0;z-index:9;display:flex;gap:1rem;align-items:center;justify-content:center;background:#1b1358;font-size:2rem;font-weight:800;animation:via .3s 1s forwards}
-#load i{width:3rem;height:3rem;border:.5rem solid #7ed6fc44;border-top-color:#7ed6fc;border-radius:50%;animation:gira 1s linear infinite}
-@keyframes gira{to{transform:rotate(1turn)}}@keyframes via{to{opacity:0;visibility:hidden}}
-body{display:block}nav{position:sticky;top:0;z-index:5;width:auto;flex-direction:row;flex-wrap:wrap;justify-content:center;background:#0d0a33ee;border-bottom:2px solid #7ed6fc}
-main{margin:auto}nav button{border-radius:2rem}.d{border-radius:1.4rem;box-shadow:0 8px 24px #0004}
-.go{display:inline-block;background:var(--a);color:#0b1650;border-radius:.7rem;padding:.6rem 1rem;font-weight:700;text-decoration:none}
-.tiles button{font-size:1.2rem;padding:2rem 1rem;background:var(--card);color:#fff;border:1px solid #7ed6fc77;border-radius:1.4rem}
+:root{--bg:#10142b;--card:#181d3a;--line:#2e3560;--ink:#eef0f7;--dim:#a7adc9;--a:{{accent}};color-scheme:dark}
+*{box-sizing:border-box}html{font-size:clamp(15px,1.1vw,28px)}
+body{margin:0;font:1rem/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+nav{position:sticky;top:0;z-index:5;display:flex;gap:.25rem;flex-wrap:wrap;padding:.5rem 1rem;background:var(--bg);border-bottom:1px solid var(--line);align-items:center}
+nav b{margin-right:1rem}main{max-width:64rem;margin:auto;padding:1.5rem 1rem}
+h1{font-size:2rem;margin:0 0 1rem}h2{font-size:1.1rem;margin:0 0 .5rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:.75rem;margin-bottom:1rem}
+.d{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1rem;margin-bottom:.75rem}.grid .d{margin:0}
+.big{font-size:1.1rem;font-weight:700}p,small{color:var(--dim)}.on{color:#6fd99b}.off{color:#ff9b9b}
+button,.go,summary{display:inline-block;font:inherit;font-weight:600;padding:.5rem .9rem;margin:.2rem .2rem .2rem 0;border:0;border-radius:6px;background:var(--a);color:#10142b;cursor:pointer;text-decoration:none;list-style:none}
+nav button{background:none;color:var(--dim);margin:0}nav button.sel{color:var(--ink);box-shadow:inset 0 -2px var(--a);border-radius:0}
+input:not([type=checkbox]):not([type=radio]):not([type=color]){font:inherit;width:100%;padding:.55rem;margin:.25rem 0;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:inherit}
+label{display:flex;align-items:center;gap:.6rem;margin:.4rem 0}input[type=checkbox],input[type=radio]{width:1.1rem;height:1.1rem;margin:0;accent-color:var(--a)}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.45rem .6rem .45rem 0;border-bottom:1px solid var(--line)}
+pre{overflow:auto}.login{margin:10vh auto;width:min(92vw,22rem)}section{display:none}section.sel{display:block}
+:focus-visible{outline:2px solid var(--a);outline-offset:2px}
 </style>
 {% macro tk() %}<input type="hidden" name="csrf" value="{{csrf}}">{% endmacro %}
 {% if setup or not logged %}
-<div id="load"><i></i>Un attimo...</div><div class="login d"><h1>PI<br>BOX</h1><details {{ "open" if msg or setup }}><summary>INIZIA</summary>{% if msg %}<p role="alert">{{msg}}</p>{% endif %}
+<div class="login d"><h1>PiBox</h1><details {{ "open" if msg or setup }}><summary>INIZIA</summary>{% if msg %}<p role="alert">{{msg}}</p>{% endif %}
 {% if setup %}<form method="post" action="/setup">{{tk()}}<p>Benvenuto: crea la password.</p>
 {% if code %}<p>Codice: <strong>{{code}}</strong></p>{% endif %}
 <input name="code" placeholder="Codice di configurazione" required>
@@ -69,10 +60,10 @@ main{margin:auto}nav button{border-radius:2rem}.d{border-radius:1.4rem;box-shado
 {% else %}<form method="post" action="/login">{{tk()}}<input type="password" name="password" placeholder="Password" required>{{cap|safe}}<input name="captcha" inputmode="numeric" autocomplete="off" placeholder="Scrivi i 5 numeri" required><button>Accedi</button></form>{% endif %}</details></div>
 {% else %}
 <nav><b class="big">PiBox</b>
-<button data-t="home">🏠 Home</button><button data-t="dev">📱 Dispositivi</button><button data-t="wifi">📶 Wi-Fi</button><button data-t="net">🌐 Connessione</button><button data-t="docker">🐳 App pronte</button><button data-t="run">▶️ Apri app</button><button data-t="apps">🧩 Extra</button><button data-t="set">⚙️ Impostazioni</button><button onclick="location='/store'">🛒 Le mie app</button><button onclick="location='/site'">🌍 Il mio sito</button></nav>
+<button data-t="home">Home</button><button data-t="dev">Dispositivi</button><button data-t="wifi">Wi-Fi</button><button data-t="net">Connessione</button><button data-t="docker">App pronte</button><button data-t="run">Apri app</button><button data-t="apps">Extra</button><button data-t="set">Impostazioni</button><button onclick="location='/store'">Le mie app</button><button onclick="location='/site'">Il mio sito</button></nav>
 <main>{% if msg %}<p class="d" role="alert">{{msg}}</p>{% endif %}
 <section id="home"><h1>Come va il tuo PiBox</h1><div class="grid tiles">
-{% for t, n in [("dev","📱 Dispositivi"),("wifi","📶 Wi-Fi"),("net","🌐 Connessione"),("docker","🐳 App pronte")] %}<button onclick="document.querySelector('nav [data-t={{t}}]').click()">{{n}}</button>{% endfor %}</div><div class="grid">
+{% for t, n in [("dev","Dispositivi"),("wifi","Wi-Fi"),("net","Connessione"),("docker","App pronte")] %}<button onclick="document.querySelector('nav [data-t={{t}}]').click()">{{n}}</button>{% endfor %}</div><div class="grid">
 {% for n, ok in svc.items() %}<div class="d">{{n}}<div class="big {{ 'on' if ok else 'off' }}">{{ '● Attivo' if ok else '● Spento' }}</div></div>{% endfor %}</div>
 <form method="post" action="/action">{{tk()}}<button name="do" value="test">Controlla internet</button></form></section>
 <section id="dev"><h1>Dispositivi</h1>
@@ -96,7 +87,9 @@ main{margin:auto}nav button{border-radius:2rem}.d{border-radius:1.4rem;box-shado
 <input name="ssid" placeholder="Nome della rete" maxlength="32" required><input type="password" name="pw" placeholder="Password"><button>Collega</button></form><div class="d"><p>Nome rete: <b>{{ssid or "non creata"}}</b></p>
 <p>Non riesci a collegarti? Premi il pulsante. Il Wi-Fi si spegne per qualche secondo.</p>
 <form method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="app"><button name="app" value="wifi-repair">Ripara Wi-Fi</button></form></div></section>
-<section id="net"><h1>Connessione</h1><form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="uplink">
+<section id="net"><h1>Connessione</h1>
+<div class="d" style="overflow:auto"><h2>Tutte le reti trovate</h2><table><tr><th>Nome</th><th>Tipo</th><th>Stato</th><th>Indirizzo</th></tr>
+{% for n, k, up, ip in nets %}<tr><td>{{n}}</td><td>{{k}}</td><td class="{{ 'on' if up else 'off' }}">{{ 'accesa' if up else 'spenta' }}</td><td>{{ip or "-"}}</td></tr>{% endfor %}</table></div><form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="uplink">
 <p>In uso: <b>{{speed.attiva or "non ancora misurata"}}</b>{% for k, v in speed.get("mbit", {}).items() %} · {{k}}: {{v}} Mbit/s{% endfor %}</p>
 <h2>Prende internet</h2>
 <label><input type="radio" name="uplink" value="auto" {{ "checked" if data.get("uplink","auto") == "auto" }}> Automatica: sceglie la più veloce</label>
@@ -107,17 +100,17 @@ main{margin:auto}nav button{border-radius:2rem}.d{border-radius:1.4rem;box-shado
 <section id="docker"><h1>App pronte</h1><p>Spazio libero: <b>{{free}} GB</b></p><p>Scaricate con Docker dai loro autori. Appena aperte, crea subito il tuo account.</p><div class="grid">
 {% for k, icon, title, text, port in catalog %}{% set st = dk.get(k) %}
 <form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="docker"><input type="hidden" name="app" value="{{k}}">
-<div class="big">{{icon}} {{title}}</div><p>{{text}}</p>
+<div class="big">{{title}}</div><p>{{text}}</p>
 {% if not dk %}<p>Prima installa Docker dalla pagina Extra.</p>
 {% elif st == "attiva" %}<p class="on">● Attiva</p><button type="button" data-port="{{port}}">Apri qui</button> <button name="what" value="remove">Rimuovi</button>
 {% elif st == "installo" %}<p>⏳ Sto scaricando, ci vuole qualche minuto.</p><a class="go" href="/">Aggiorna</a>
 {% else %}{% if st == "errore" %}<p class="off">Non riuscita. Controlla internet e riprova.</p>{% endif %}<button name="what" value="install">Installa</button>{% endif %}</form>{% endfor %}
-<form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="homedroid"><div class="big">🤖 Homedroid</div>
+<form class="d" method="post" action="/action">{{tk()}}<input type="hidden" name="do" value="homedroid"><div class="big">Homedroid</div>
 <p>Gira sul tuo Android, non su PiBox. Scrivi l'indirizzo Tailscale del telefono.</p><input name="addr" value="{{data.get('homedroid','')}}" placeholder="100.x.y.z">
 <button>Salva</button> {% if data.get('homedroid') %}<a class="go" href="http://{{data.homedroid}}:8800" target="_blank">Apri</a>{% endif %}</form></div></section>
 <section id="run"><h1>Apri app</h1>
-{% for k, icon, title, text, port in catalog if dk.get(k) == "attiva" %}<button data-port="{{port}}">{{icon}} {{title}}</button> {% endfor %}
-{% for i, n in data.get("apps", {}).items() %}<button data-local="{{i}}">📄 {{n}}</button> {% endfor %}
+{% for k, icon, title, text, port in catalog if dk.get(k) == "attiva" %}<button data-port="{{port}}">{{title}}</button> {% endfor %}
+{% for i, n in data.get("apps", {}).items() %}<button data-local="{{i}}">{{n}}</button> {% endfor %}
 <p id="hint">Scegli un'app. Se ne manca una, installala da "App pronte".</p>
 <p><a class="go" id="full" target="_blank" hidden>A schermo intero</a></p>
 <iframe id="view" title="Anteprima app" hidden style="width:100%;height:70vh;border:2px solid #7ed6fc;border-radius:1rem;background:#fff"></iframe></section>
@@ -180,6 +173,26 @@ def note(name):
             return f.read()[-600:]
     except OSError:
         return ""
+
+def networks():
+    ips = {l.split()[0].split("@")[0]: " ".join(l.split()[2:]) for l in output("ip", "-br", "addr").splitlines() if l.split()}
+    rows = []
+    for i in sorted(os.listdir("/sys/class/net")):
+        if i == "lo" or i.startswith(("veth", "br-")):
+            continue
+        base = f"/sys/class/net/{i}"
+        if os.path.isdir(f"{base}/wireless"):
+            kind = "Wi-Fi"
+        elif os.path.exists(f"{base}/device"):
+            kind = "Cavo"
+        else:
+            kind = "Tailscale" if i.startswith("tailscale") else "Virtuale (VPN, Docker, Android)"
+        try:
+            up = open(f"{base}/operstate").read().strip() != "down"
+        except OSError:
+            up = False
+        rows.append((i, kind, up, ips.get(i, "")))
+    return rows
 
 def speeds():
     try:
@@ -247,7 +260,7 @@ def page(msg=""):
     d.setdefault("devices", {})
     session.setdefault("csrf", secrets.token_hex(16))
     local = not request.headers.get("X-Real-IP")  # solo schermo HDMI / tunnel SSH
-    return render_template_string(PAGE, wifimsg=note("wifi.txt"), links=output("nmcli", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"), ex=extras(), free=round(free_gb(), 1), catalog=CATALOG, dk=docker_state(), host=request.host.split(":")[0], cap=captcha(), speed=speeds(), cards=cards(), ap=output("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap"), setup=not d["password_hash"],
+    return render_template_string(PAGE, nets=networks(), wifimsg=note("wifi.txt"), links=output("nmcli", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"), ex=extras(), free=round(free_gb(), 1), catalog=CATALOG, dk=docker_state(), host=request.host.split(":")[0], cap=captcha(), speed=speeds(), cards=cards(), ap=output("nmcli", "-g", "connection.interface-name", "connection", "show", "pibox-ap"), setup=not d["password_hash"],
         svc={n: output("systemctl", "is-active", u) == "active" for n, u in
              (("Sito", "nginx"), ("Protezione", "pibox-net"), ("VPN", "openvpn-server@pibox"), ("App avanzate (Docker)", "docker"))},
         ssid=output("nmcli", "-g", "802-11-wireless.ssid", "connection", "show", "pibox-ap"),
